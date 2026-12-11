@@ -11,6 +11,8 @@ import {
 import Link from "next/link";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ReviewStatusBadge } from "@/components/review/ReviewStatusBadge";
+import { SampleBadge } from "@/components/review/SampleBadge";
+import { isSampleReview } from "@/features/demo/sample-data";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { SeverityBadge } from "@/components/ui/SeverityBadge";
 import {
@@ -168,6 +170,7 @@ function HistoryRecordCard({ workspace }: { workspace: ReviewWorkspace }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <ReviewStatusBadge status={workspace.reviewJob.status} />
+          {isSampleReview(workspace.reviewJob.id) ? <SampleBadge /> : null}
           <span className="text-sm text-[var(--color-muted)]">
             {workspace.reviewJob.brandName}
           </span>
