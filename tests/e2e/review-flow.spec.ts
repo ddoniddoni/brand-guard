@@ -47,12 +47,63 @@ test.describe("BrandGuard policy review flow", () => {
 
     await page.waitForURL(/\/reviews\/review-local-.+$/);
     await expect(
-      page.getByRole("heading", { name: "콘텐츠 검수 리포트" }),
+      page.getByRole("heading", { name: "E2E 정책 사전 검수" }),
     ).toBeVisible();
-    await expect(page.getByText("무료 보장").first()).toBeVisible();
-    await expect(page.getByText("업계 1위").first()).toBeVisible();
-    await expect(page.getByText("테스트 주의어").first()).toBeVisible();
+    await expect(page.getByText("콘텐츠 검수 리포트").first()).toBeVisible();
+
+    const findingList = page.getByTestId("finding-list");
+    await expect(findingList.getByText("무료 보장").first()).toBeVisible();
+    await expect(findingList.getByText("업계 1위").first()).toBeVisible();
+    await expect(findingList.getByText("테스트 주의어").first()).toBeVisible();
     await expect(page.getByText("AI 이미지 분석").first()).toBeVisible();
+
+    // Every policy match in the pasted copy is highlighted in the document.
+    const document = page.getByRole("article", { name: "검수 원문" });
+    await expect(
+      document.getByRole("button", { name: /^검토 후보 무료 보장/ }),
+    ).toBeVisible();
+    await expect(
+      document.getByRole("button", { name: /^검토 후보 업계 1위/ }),
+    ).toBeVisible();
+
+    // Filtering by severity narrows the candidate list.
+    await page
+      .getByRole("group", { name: "심각도 필터" })
+      .getByRole("button", { name: /높음/ })
+      .click();
+    await expect(findingList.getByText("업계 1위")).toHaveCount(0);
+    await page
+      .getByRole("group", { name: "심각도 필터" })
+      .getByRole("button", { name: /높음/ })
+      .click();
+
+    // Decide the first candidate and confirm the progress and queue advance.
+    await document.getByRole("button", { name: /^검토 후보 무료 보장/ }).click();
+    await page
+      .getByRole("group", { name: "담당자 판정" })
+      .getByRole("button", { name: "수정 필요" })
+      .click();
+    await expect(
+      page.getByRole("progressbar", { name: "판정 진행 1/3" }),
+    ).toBeVisible();
+    await expect(
+      findingList.locator("[data-finding-card]").filter({ hasText: "무료 보장" }),
+    ).toContainText("수정 필요");
+
+    // Decisions are persisted with the review (the init script clears storage
+    // on reload, so read it directly instead of reloading).
+    const storedDecisions = await page.evaluate(() => {
+      const payload = JSON.parse(
+        window.localStorage.getItem("brandguard.review-workspaces.v1") ?? "{}",
+      ) as {
+        reviews?: Array<{ decisions?: Record<string, { decision: string }> }>;
+      };
+
+      return Object.values(payload.reviews?.[0]?.decisions ?? {}).map(
+        (item) => item.decision,
+      );
+    });
+    expect(storedDecisions).toEqual(["needs_revision"]);
 
     await page
       .getByPlaceholder("담당자 확인 내용과 수정 여부를 남기세요.")
@@ -60,7 +111,7 @@ test.describe("BrandGuard policy review flow", () => {
     await page.getByRole("button", { name: "검수 리포트 저장" }).click();
     await expect(page.getByText("검수 리포트가 저장되었습니다.")).toBeVisible();
 
-    await page.getByRole("link", { name: /검수 기록/ }).click();
+    await page.getByRole("link", { name: "검수 기록으로 돌아가기" }).click();
     await expect(page.getByText("E2E 정책 사전 검수")).toBeVisible();
     await expect(page.getByText("검토 후보 3개")).toBeVisible();
   });

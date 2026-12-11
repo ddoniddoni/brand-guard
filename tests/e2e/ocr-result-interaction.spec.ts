@@ -157,32 +157,36 @@ test("user switches OCR images and keeps regions synchronized with findings", as
 
   await page.goto("/reviews/review-ocr-ui");
 
-  const ocrPanel = page.getByTestId("ocr-evidence-panel");
-  const supportingGrid = page.getByTestId("review-supporting-grid");
+  // Image-only reviews open on the image evidence tab.
+  await expect(page.getByRole("tab", { name: /이미지 OCR/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
   const imageStage = page.getByTestId("ocr-image-stage");
+  const findingList = page.getByTestId("finding-list");
   const firstImage = page.getByRole("img", {
     name: "first.png OCR 검수 이미지",
   });
-  const [ocrPanelBox, supportingGridBox, stageBox, imageBox] = await Promise.all([
-    ocrPanel.boundingBox(),
-    supportingGrid.boundingBox(),
+  const [stageBox, imageBox, listBox] = await Promise.all([
     imageStage.boundingBox(),
     firstImage.boundingBox(),
+    findingList.boundingBox(),
   ]);
 
-  expect(ocrPanelBox?.width).toBeCloseTo(supportingGridBox?.width ?? 0, 0);
-  expect(ocrPanelBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(
-    supportingGridBox?.y ?? 0,
-  );
+  // The stage hugs the image and the candidate rail sits beside it.
   expect(
     Math.abs((stageBox?.height ?? 0) - (imageBox?.height ?? 0)),
   ).toBeLessThanOrEqual(2);
   expect(
     (stageBox?.width ?? 0) / Math.max(stageBox?.height ?? 1, 1),
   ).toBeGreaterThan(3.8);
+  expect(listBox?.x ?? 0).toBeGreaterThan(
+    (stageBox?.x ?? 0) + (stageBox?.width ?? 0),
+  );
 
   const secondImageButton = page.getByRole("button", {
-    name: "이미지 2 second.png",
+    name: /이미지 2 second\.png/,
   });
   await secondImageButton.click();
   await expect(secondImageButton).toHaveAttribute("aria-pressed", "true");
@@ -194,8 +198,33 @@ test("user switches OCR images and keeps regions synchronized with findings", as
   await expect(secondRegion).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("비교 근거 확인이 필요한 표현입니다.")).toBeVisible();
 
-  await page.getByRole("button", { name: "이미지 1 first.png" }).click();
+  // Selecting a candidate in the rail brings its image and region back.
+  await findingList
+    .locator("[data-finding-card]")
+    .filter({ hasText: "무료 보장" })
+    .getByRole("button", { expanded: false })
+    .click();
+  await expect(
+    page.getByRole("button", { name: /이미지 1 first\.png/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: "1번째 OCR 영역: 무료 보장" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByText("보장성 표현은 조건을 함께 확인해야 합니다."),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: /영역 확대/ })).toBeVisible();
+
+  // Keyboard review: "2" marks the selected candidate as a false positive and
+  // moves to the next undecided one.
+  await page.keyboard.press("2");
+  await expect(
+    findingList.locator("[data-finding-card]").filter({ hasText: "무료 보장" }),
+  ).toContainText("오탐");
+  await expect(
+    page.getByRole("button", { name: "1번째 OCR 영역: 업계 1위" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("progressbar", { name: "판정 진행 1/2" }),
   ).toBeVisible();
 });

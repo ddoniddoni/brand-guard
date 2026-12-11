@@ -259,3 +259,81 @@ a {
   cursor: pointer;
   touch-action: manipulation;
 }
+
+/* Review workspace: one severity color (--sev) drives text marks, image
+   regions and finding cards so the same candidate reads the same everywhere. */
+.finding-mark {
+  background-color: color-mix(in srgb, var(--sev, var(--color-ink)) 14%, transparent);
+  box-shadow: inset 0 -2px 0 var(--sev, var(--color-ink));
+  color: inherit;
+}
+
+.finding-mark[role="button"]:hover {
+  background-color: color-mix(in srgb, var(--sev) 24%, transparent);
+}
+
+.finding-mark-selected,
+.finding-mark-selected[role="button"]:hover {
+  background-color: color-mix(in srgb, var(--sev) 30%, transparent);
+  box-shadow:
+    inset 0 -2px 0 var(--sev),
+    0 0 0 2px var(--sev);
+}
+
+.finding-mark-settled {
+  background-color: transparent;
+  background-image: linear-gradient(to right, var(--sev) 55%, transparent 55%);
+  background-position: 0 100%;
+  background-repeat: repeat-x;
+  background-size: 6px 1.5px;
+  box-shadow: none;
+}
+
+.finding-mark-settled.finding-mark-selected {
+  box-shadow: 0 0 0 2px var(--sev);
+}
+
+.finding-mark:focus-visible {
+  outline: 2px solid var(--color-info-border);
+  outline-offset: 2px;
+}
+
+.ocr-region {
+  transition:
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.ocr-region-plain {
+  border: 1px dashed color-mix(in srgb, var(--sev) 70%, transparent);
+}
+
+.ocr-region-plain:hover {
+  background-color: color-mix(in srgb, var(--sev) 12%, transparent);
+}
+
+.ocr-region-flagged {
+  background-color: color-mix(in srgb, var(--sev) 14%, transparent);
+  border: 2px solid var(--sev);
+}
+
+.ocr-region-flagged:hover {
+  background-color: color-mix(in srgb, var(--sev) 24%, transparent);
+}
+
+.ocr-region-selected {
+  background-color: color-mix(in srgb, var(--sev) 26%, transparent);
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 4px var(--sev);
+}
+
+.ocr-region:focus-visible {
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 4px var(--color-info-border);
+}
+
+.finding-card-selected {
+  box-shadow: 0 0 0 1px var(--color-ink), 0 8px 24px -12px rgba(0, 0, 0, 0.18);
+}

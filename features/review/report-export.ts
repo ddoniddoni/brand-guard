@@ -6,6 +6,7 @@ import {
   getReviewEventLabel,
   getReviewStatusLabel,
 } from "@/features/review/labels";
+import { countDecisions, getDecisionLabel } from "@/features/review/decisions";
 import type { ReviewWorkspace } from "@/features/review/types";
 import { formatDate } from "@/lib/format";
 
@@ -34,14 +35,20 @@ export function createReviewReportMarkdown(workspace: ReviewWorkspace) {
     throw new Error("저장된 검수 리포트가 없습니다.");
   }
 
+  const decisionCounts =
+    report.decisionCounts ??
+    countDecisions(workspace.findings, workspace.decisions);
+
   const findings = workspace.findings.length
     ? workspace.findings
         .map((finding, index) => {
           const replacement = finding.replacementSuggestion
             ? `\n   - 수정 제안: ${finding.replacementSuggestion}`
             : "";
+          const decision = workspace.decisions?.[finding.id]?.decision;
+          const decisionLabel = decision ? getDecisionLabel(decision) : "미판정";
 
-          return `${index + 1}. **${finding.matchedTerm}** · ${getSeverityLabel(finding.severity)} · ${getFindingSourceLabel(finding.source)}\n   - 근거: ${finding.originalText}\n   - 사유: ${finding.reason}${replacement}`;
+          return `${index + 1}. **${finding.matchedTerm}** · ${getSeverityLabel(finding.severity)} · ${getFindingSourceLabel(finding.source)} · 판정: ${decisionLabel}\n   - 근거: ${finding.originalText}\n   - 사유: ${finding.reason}${replacement}`;
         })
         .join("\n")
     : "정책 사전과 일치한 검토 후보가 없습니다.";
@@ -66,6 +73,7 @@ export function createReviewReportMarkdown(workspace: ReviewWorkspace) {
 - 전체 검토 후보: ${report.totalFindingCount}개
 - 붙여넣은 문구 후보: ${report.pastedTextFindingCount}개
 - 이미지 OCR 후보: ${report.ocrFindingCount}개
+- 판정: 수정 필요 ${decisionCounts.needs_revision}개 · 오탐 ${decisionCounts.false_positive}개 · 허용 ${decisionCounts.accepted}개 · 미판정 ${decisionCounts.undecided}개
 
 ## 담당자 메모
 
