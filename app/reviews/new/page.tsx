@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ReviewCreateForm } from "@/components/review/ReviewCreateForm";
+
+export const metadata: Metadata = { title: "새 콘텐츠 검수" };
 
 export default function NewReviewPage() {
   return (

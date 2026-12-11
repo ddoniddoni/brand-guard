@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { AiConnectionStatus } from "@/components/ai/AiConnectionStatus";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { getVisionProviderSetup } from "@/features/vision-ai/provider";
+
+export const metadata: Metadata = { title: "AI 설정" };
 
 export const dynamic = "force-dynamic";
 
