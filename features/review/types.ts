@@ -89,8 +89,21 @@ export type ReviewJob = {
   updatedAt: string;
 };
 
+export type FindingDecisionValue =
+  | "needs_revision"
+  | "false_positive"
+  | "accepted";
+
+export type FindingDecision = {
+  decidedAt: string;
+  decision: FindingDecisionValue;
+};
+
+export type DecisionCounts = Record<FindingDecisionValue | "undecided", number>;
+
 export type ReviewReport = {
   createdAt: string;
+  decisionCounts?: DecisionCounts;
   id: string;
   ocrFindingCount: number;
   pastedTextFindingCount: number;
@@ -108,6 +121,8 @@ export type VisionConnectionState =
   | "mock_mode";
 
 export type ReviewWorkspace = {
+  /** Reviewer decisions keyed by finding id. Missing entries are undecided. */
+  decisions?: Record<string, FindingDecision>;
   events: ReviewStatusEvent[];
   findings: PolicyFinding[];
   ocrResults: OcrResult[];

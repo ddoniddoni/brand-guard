@@ -10,11 +10,16 @@ import type {
 import { splitTextIntoSegments } from "@/features/policy/split-text";
 import type { ReviewCreateInput } from "@/features/review/schema";
 import type {
+  FindingDecisionValue,
   OcrResult,
   OcrTextRegion,
   ReviewReport,
   ReviewWorkspace,
 } from "@/features/review/types";
+import {
+  applyFindingDecision,
+  countDecisions,
+} from "@/features/review/decisions";
 import type {
   OcrExtractionResult,
   OcrImageRegion,
@@ -69,6 +74,7 @@ export async function createReviewWorkspace({
   });
   const draftWorkspace = initializeReviewWorkspace({
     ...analysis,
+    decisions: {},
     events: [],
     report: undefined,
     reviewJob: {
@@ -243,6 +249,7 @@ export async function retryReviewWorkspace(
     const analyzedWorkspace: ReviewWorkspace = {
       ...analyzingWorkspace,
       ...analysis,
+      decisions: {},
       report: undefined,
       reviewJob: {
         ...analyzingWorkspace.reviewJob,
@@ -302,14 +309,19 @@ export async function saveReviewReport(reviewJobId: string, reviewerMemo: string
     }
 
     const timestamp = new Date().toISOString();
+    const decisionCounts = countDecisions(
+      workspace.findings,
+      workspace.decisions,
+    );
     const report: ReviewReport = {
       createdAt: timestamp,
+      decisionCounts,
       id: `${reviewJobId}-report`,
       ocrFindingCount: workspace.sourceCounts.image_ocr,
       pastedTextFindingCount: workspace.sourceCounts.pasted_text,
       reviewerMemo: reviewerMemo.trim(),
       reviewJobId,
-      summary: `총 ${workspace.findings.length}개의 검토 후보가 정리되었습니다.`,
+      summary: createReportSummary(workspace.findings.length, decisionCounts),
       totalFindingCount: workspace.findings.length,
       visionFindingCount: workspace.sourceCounts.vision_ai,
     };
@@ -338,6 +350,48 @@ export async function saveReviewReport(reviewJobId: string, reviewerMemo: string
   } catch (error) {
     throw toReviewStorageError(error);
   }
+}
+
+export function saveFindingDecision(
+  reviewJobId: string,
+  findingId: string,
+  decision: FindingDecisionValue | null,
+) {
+  const reviews = getStoredReviewWorkspaces();
+  const nextReviews = reviews.map((workspace) => {
+    if (workspace.reviewJob.id !== reviewJobId) {
+      return workspace;
+    }
+
+    return {
+      ...workspace,
+      decisions: applyFindingDecision(workspace.decisions, findingId, decision),
+    };
+  });
+
+  try {
+    persistReviewWorkspaces(nextReviews);
+  } catch (error) {
+    throw toReviewStorageError(error);
+  }
+}
+
+function createReportSummary(
+  totalCount: number,
+  counts: ReturnType<typeof countDecisions>,
+) {
+  if (totalCount === 0) {
+    return "정책 사전과 일치한 검토 후보가 없습니다.";
+  }
+
+  const decided = [
+    counts.needs_revision ? `수정 필요 ${counts.needs_revision}개` : "",
+    counts.false_positive ? `오탐 ${counts.false_positive}개` : "",
+    counts.accepted ? `허용 ${counts.accepted}개` : "",
+    counts.undecided ? `미판정 ${counts.undecided}개` : "",
+  ].filter(Boolean);
+
+  return `총 ${totalCount}개의 검토 후보 중 ${decided.join(", ")}입니다.`;
 }
 
 async function saveReviewWorkspace(workspace: ReviewWorkspace) {
@@ -578,6 +632,7 @@ function createOcrTextSegments({
       }).map(
         (segment): TextSegment => ({
           ...segment,
+          confidence: region.confidence,
           id: `${segment.id}-${result.imageId}-${region.id}`,
           imageId: result.imageId,
           lineNumber: region.lineNumber,
@@ -595,6 +650,7 @@ function createOcrTextSegments({
 
   return segments.map((segment): TextSegment => ({
     ...segment,
+    confidence: result.confidence,
     imageId: result.imageId,
   }));
 }

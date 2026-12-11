@@ -37,7 +37,7 @@ test("uploaded image runs through Tesseract and produces OCR policy findings", a
 
   await page.waitForURL(/\/reviews\/review-local-.+$/, { timeout: 45_000 });
   await expect(
-    page.getByRole("heading", { name: "콘텐츠 검수 리포트" }),
+    page.getByRole("heading", { name: "실제 OCR 검수" }),
   ).toBeVisible();
 
   const storedResult = await page.evaluate(() => {

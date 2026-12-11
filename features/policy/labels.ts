@@ -41,7 +41,7 @@ export function getPolicyTermTypeLabel(type: PolicyTermType) {
 export function getMatchTypeLabel(matchType: MatchType) {
   const labels: Record<MatchType, string> = {
     contains: "포함",
-    exact: "정확히 일치",
+    exact: "단어 일치",
     normalized: "정규화 일치",
     regex: "정규식",
   };
