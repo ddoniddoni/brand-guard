@@ -1,6 +1,8 @@
 import { ChevronLeft, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { ReviewStatusBadge } from "@/components/review/ReviewStatusBadge";
+import { SampleBadge } from "@/components/review/SampleBadge";
+import { isSampleReview } from "@/features/demo/sample-data";
 import {
   getContentTypeLabel,
   getReviewChannelLabel,
@@ -44,9 +46,12 @@ export function ReviewResultHeader({
             {getReviewChannelLabel(reviewJob.channel)} ·{" "}
             {formatDate(reviewJob.createdAt)}
           </p>
-          <h1 className="mt-0.5 truncate text-lg font-semibold leading-7 sm:text-xl">
-            {reviewJob.title}
-          </h1>
+          <div className="mt-0.5 flex min-w-0 items-center gap-2">
+            <h1 className="truncate text-lg font-semibold leading-7 sm:text-xl">
+              {reviewJob.title}
+            </h1>
+            {isSampleReview(reviewJob.id) ? <SampleBadge /> : null}
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-4">

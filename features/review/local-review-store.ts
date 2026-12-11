@@ -1,6 +1,7 @@
 "use client";
 
 import { getStoredPolicyTerms } from "@/features/policy/local-policy-store";
+import { createSampleReviewWorkspaces } from "@/features/demo/seed-reviews";
 import { analyzeContent } from "@/features/review/analysis";
 import type { ReviewCreateInput } from "@/features/review/schema";
 import type {
@@ -31,6 +32,7 @@ import {
 } from "@/features/review/state-machine";
 
 const storageKey = "brandguard.review-workspaces.v1";
+const sampleSeedKey = "brandguard.sample-reviews-seeded";
 const maxStoredReviewCount = 20;
 
 type StoredReviewPayload = {
@@ -123,12 +125,37 @@ export function getStoredReviewWorkspaces() {
     return [];
   }
 
+  const storedValue = window.localStorage.getItem(storageKey);
+
+  if (storedValue === null) {
+    return seedSampleReviewsOnce();
+  }
+
   try {
-    const parsed = JSON.parse(
-      window.localStorage.getItem(storageKey) ?? "",
-    ) as StoredReviewPayload;
+    const parsed = JSON.parse(storedValue) as StoredReviewPayload;
 
     return Array.isArray(parsed.reviews) ? parsed.reviews : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * On a first visit (nothing stored and never seeded) fill the history with
+ * sample reviews so the product can be explored right away. Runs only once:
+ * clearing the history later does not bring the samples back.
+ */
+function seedSampleReviewsOnce() {
+  if (window.localStorage.getItem(sampleSeedKey)) {
+    return [];
+  }
+
+  const samples = createSampleReviewWorkspaces();
+
+  try {
+    window.localStorage.setItem(sampleSeedKey, new Date().toISOString());
+    persistReviewWorkspaces(samples);
+    return samples;
   } catch {
     return [];
   }
@@ -427,18 +454,28 @@ function persistReviewWorkspaces(reviews: ReviewWorkspace[]) {
   window.localStorage.setItem(storageKey, JSON.stringify(payload));
 }
 
+/**
+ * Uploaded images are kept in IndexedDB, never in localStorage. Only inline
+ * data URLs are stripped; static sample paths such as /samples/x.png stay.
+ */
 function stripInlineAssets(workspace: ReviewWorkspace): ReviewWorkspace {
   return {
     ...workspace,
     ocrResults: workspace.ocrResults.map((result) => ({
       ...result,
-      imageUrl: "",
+      imageUrl: isInlineAsset(result.imageUrl) ? "" : result.imageUrl,
     })),
     reviewJob: {
       ...workspace.reviewJob,
-      imageUrls: [],
+      imageUrls: workspace.reviewJob.imageUrls.filter(
+        (url) => !isInlineAsset(url),
+      ),
     },
   };
+}
+
+function isInlineAsset(url: string) {
+  return url.startsWith("data:") || url.startsWith("blob:");
 }
 
 async function persistInlineReviewAssets(workspace: ReviewWorkspace) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Play, UploadCloud, X } from "lucide-react";
+import { Loader2, Play, Sparkle, UploadCloud, X } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   useEffect,
@@ -35,6 +35,7 @@ import {
 } from "@/features/review/schema";
 import type { Channel, ContentType } from "@/features/review/types";
 import { extractImageTextWithTesseract } from "@/features/ocr/tesseract-client";
+import { sampleCampaign } from "@/features/demo/sample-data";
 
 const contentTypes: ContentType[] = [
   "video_script",
@@ -180,6 +181,62 @@ export function ReviewCreateForm() {
     });
   };
 
+  const runReview = async (
+    input: ReviewCreateInput,
+    reviewImages: UploadedImage[],
+  ) => {
+    setIsAnalyzing(true);
+    setProgressLabel("콘텐츠 접수");
+    setSubmitError("");
+
+    try {
+      await wait(250);
+      setProgressLabel("대본/문구 문장 분리");
+      await wait(250);
+      setProgressLabel("브랜드 금지어 사전 매칭");
+
+      const imageInputs: ReviewImageInput[] = [];
+
+      for (const [index, image] of reviewImages.entries()) {
+        setProgressLabel(
+          `이미지 OCR 문구 추출 ${index + 1}/${reviewImages.length}`,
+        );
+        const [dataUrl, ocrResult] = await Promise.all([
+          readFileAsDataUrl(image.file),
+          extractImageTextWithTesseract(image.file, {
+            onProgress: (progress) => setOcrProgress(progress),
+            timeoutMs: 30_000,
+          }),
+        ]);
+
+        imageInputs.push({
+          dataUrl,
+          fileName: image.file.name,
+          ocrResult,
+        });
+      }
+
+      setProgressLabel("OCR 문구 정책 검사");
+      await wait(250);
+      setProgressLabel("검수 리포트 생성");
+
+      const workspace = await createReviewWorkspace({
+        images: imageInputs,
+        input,
+        reviewerName: "김민서",
+      });
+
+      router.push(`/reviews/${workspace.reviewJob.id}`);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "검수 결과를 저장하지 못했습니다. 다시 시도해 주세요.",
+      );
+      setIsAnalyzing(false);
+    }
+  };
+
   const handleSubmit = form.handleSubmit(
     async (input) => {
       if (!canStart) {
@@ -187,55 +244,7 @@ export function ReviewCreateForm() {
         return;
       }
 
-      setIsAnalyzing(true);
-      setProgressLabel("콘텐츠 접수");
-      setSubmitError("");
-
-      try {
-        await wait(250);
-        setProgressLabel("대본/문구 문장 분리");
-        await wait(250);
-        setProgressLabel("브랜드 금지어 사전 매칭");
-
-        const reviewImages: ReviewImageInput[] = [];
-
-        for (const [index, image] of images.entries()) {
-          setProgressLabel(`이미지 OCR 문구 추출 ${index + 1}/${images.length}`);
-          const [dataUrl, ocrResult] = await Promise.all([
-            readFileAsDataUrl(image.file),
-            extractImageTextWithTesseract(image.file, {
-              onProgress: (progress) => setOcrProgress(progress),
-              timeoutMs: 30_000,
-            }),
-          ]);
-
-          reviewImages.push({
-            dataUrl,
-            fileName: image.file.name,
-            ocrResult,
-          });
-        }
-
-        setProgressLabel("OCR 문구 정책 검사");
-        await wait(250);
-        setProgressLabel("검수 리포트 생성");
-
-        const workspace = await createReviewWorkspace({
-          images: reviewImages,
-          input,
-          reviewerName: "김민서",
-        });
-
-        router.push(`/reviews/${workspace.reviewJob.id}`);
-      } catch (error) {
-        setSubmitError(
-          error instanceof Error
-            ? error.message
-            : "검수 결과를 저장하지 못했습니다. 다시 시도해 주세요.",
-        );
-      } finally {
-        setIsAnalyzing(false);
-      }
+      await runReview(input, images);
     },
     () => {
       if (!canStart) {
@@ -244,8 +253,47 @@ export function ReviewCreateForm() {
     },
   );
 
+  /** Fills the form with the sample campaign and runs it through real OCR. */
+  const startSampleReview = async () => {
+    setSubmitError("");
+    setImageError("");
+
+    try {
+      const files = await Promise.all(
+        sampleCampaign.images.map(async (image) => {
+          const response = await fetch(image.path);
+
+          if (!response.ok) {
+            throw new Error(image.fileName);
+          }
+
+          const blob = await response.blob();
+          return new File([blob], image.fileName, {
+            lastModified: Date.now(),
+            type: blob.type || "image/png",
+          });
+        }),
+      );
+      const sampleImages = files.map((file, index) => ({
+        file,
+        id: `${file.name}-${file.lastModified}-${index}`,
+        previewUrl: URL.createObjectURL(file),
+      }));
+
+      form.reset(sampleCampaign.input);
+      replaceImages(sampleImages);
+      await runReview(sampleCampaign.input, sampleImages);
+    } catch {
+      setSubmitError("샘플 캠페인을 불러오지 못했습니다. 다시 시도해 주세요.");
+    }
+  };
+
   return (
-    <form className="mx-auto grid w-full max-w-[1500px] gap-6 px-5 py-6 sm:px-6 lg:min-h-0 lg:flex-1 lg:px-8" onSubmit={handleSubmit}>
+    <form className="mx-auto grid w-full max-w-[1500px] gap-5 px-5 py-6 sm:px-6 lg:min-h-0 lg:flex-1 lg:grid-rows-[auto_minmax(0,1fr)] lg:px-8" onSubmit={handleSubmit}>
+      <SampleCampaignStrip
+        disabled={isAnalyzing}
+        onStart={startSampleReview}
+      />
       <section className="grid min-h-0 gap-6 lg:h-full lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="grid min-h-0 gap-6 lg:grid-rows-[auto_minmax(0,1fr)]">
           <section className="app-panel p-5">
@@ -346,6 +394,46 @@ export function ReviewCreateForm() {
         </aside>
       </section>
     </form>
+  );
+}
+
+function SampleCampaignStrip({
+  disabled,
+  onStart,
+}: {
+  disabled: boolean;
+  onStart: () => void;
+}) {
+  return (
+    <section
+      aria-label="샘플 캠페인"
+      className="flex flex-col gap-3 rounded-2xl border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element -- small static sample thumbnail */}
+        <img
+          alt=""
+          className="hidden h-10 w-[76px] shrink-0 rounded-md border border-[var(--color-hairline)] object-cover sm:block"
+          src={sampleCampaign.images[0].path}
+        />
+        <p className="min-w-0 text-sm leading-6">
+          <span className="font-semibold">처음 사용해 보시나요?</span>{" "}
+          <span className="text-[var(--color-body)]">
+            가상의 브랜드 노스스타의 대본과 광고 배너로 정책 매칭부터 OCR,
+            수정본 작성까지 바로 체험해 보세요.
+          </span>
+        </p>
+      </div>
+      <button
+        className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--color-ink)] bg-[var(--color-panel)] px-4 text-sm font-medium hover:bg-[var(--color-ink)] hover:text-[var(--color-canvas)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)] disabled:cursor-not-allowed disabled:opacity-50"
+        disabled={disabled}
+        onClick={onStart}
+        type="button"
+      >
+        <Sparkle aria-hidden="true" size={15} strokeWidth={1.8} />
+        샘플 캠페인으로 체험하기
+      </button>
+    </section>
   );
 }
 
