@@ -2,7 +2,11 @@
 
 import { Download, Loader2, Printer, Save, Sparkles } from "lucide-react";
 import Link from "next/link";
-import type { DecisionCounts } from "@/features/review/types";
+import type {
+  DecisionCounts,
+  VisionConnectionState,
+} from "@/features/review/types";
+import { getVisionStatusLabel } from "@/features/vision-ai/labels";
 
 export function ReportPanel({
   decisionCounts,
@@ -15,6 +19,7 @@ export function ReportPanel({
   savedAt,
   savedNotice,
   storageError,
+  visionState,
 }: {
   decisionCounts: DecisionCounts;
   isSaving: boolean;
@@ -26,6 +31,7 @@ export function ReportPanel({
   savedAt?: string;
   savedNotice: boolean;
   storageError: string;
+  visionState: VisionConnectionState;
 }) {
   return (
     <section
@@ -101,7 +107,10 @@ export function ReportPanel({
         href="/settings/ai"
       >
         <Sparkles aria-hidden="true" size={13} strokeWidth={1.8} />
-        AI 이미지 분석 미연결 · 텍스트와 OCR 기준으로 검수했습니다
+        {getVisionStatusLabel(visionState)} ·{" "}
+        {visionState === "mock_mode" || visionState === "configured"
+          ? "시각 검토 후보는 이미지 OCR 탭에서 참고용으로 확인합니다"
+          : "텍스트와 OCR 기준으로 검수했습니다"}
       </Link>
     </section>
   );

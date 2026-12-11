@@ -10,6 +10,7 @@ import type {
   OcrTextRegion,
   ReviewReport,
   ReviewWorkspace,
+  VisionConnectionState,
 } from "@/features/review/types";
 import {
   applyFindingDecision,
@@ -55,10 +56,12 @@ export async function createReviewWorkspace({
   images,
   input,
   reviewerName,
+  visionConnectionState = "not_configured",
 }: {
   images: ReviewImageInput[];
   input: ReviewCreateInput;
   reviewerName: string;
+  visionConnectionState?: VisionConnectionState;
 }) {
   const timestamp = new Date().toISOString();
   const reviewJobId = `review-local-${Date.now().toString(36)}`;
@@ -87,7 +90,7 @@ export async function createReviewWorkspace({
       title: input.title.trim(),
       updatedAt: timestamp,
     },
-    visionConnectionState: "not_configured",
+    visionConnectionState,
   });
   const analyzingWorkspace = transitionReviewWorkspace(
     draftWorkspace,
@@ -346,7 +349,7 @@ export async function saveReviewReport(reviewJobId: string, reviewerMemo: string
       revisionCount: Object.keys(workspace.revision?.replacements ?? {}).length,
       summary: createReportSummary(workspace.findings.length, decisionCounts),
       totalFindingCount: workspace.findings.length,
-      visionFindingCount: workspace.sourceCounts.vision_ai,
+      visionFindingCount: workspace.visionAnalysis?.findings.length ?? 0,
     };
 
     const workspaceWithReport = {

@@ -25,6 +25,8 @@ import {
 } from "@/features/review/result-view";
 import { buildRevision } from "@/features/review/revision";
 import type { OcrResult, ReviewWorkspace } from "@/features/review/types";
+import type { VisionAiFinding } from "@/features/vision-ai/types";
+import { getVisionProviderLabel } from "@/features/vision-ai/labels";
 import { formatDate, formatShortDateTime } from "@/lib/format";
 import { cx } from "@/lib/utils";
 
@@ -256,9 +258,47 @@ function ReportPaper({ workspace }: { workspace: ReviewWorkspace }) {
                 key={result.imageId}
                 ocrResults={workspace.ocrResults}
                 result={result}
+                visionFindings={workspace.visionAnalysis?.findings ?? []}
               />
             ))}
           </div>
+        </ReportSection>
+      ) : null}
+
+      {workspace.visionAnalysis ? (
+        <ReportSection
+          title={`AI 이미지 분석 (${getVisionProviderLabel(workspace.visionAnalysis.provider)}) · 참고용 후보 ${workspace.visionAnalysis.findings.length}개`}
+        >
+          <p className="mb-3 text-xs leading-5 text-[var(--color-muted)]">
+            {workspace.visionAnalysis.summary} 판정 진행에는 포함하지 않았습니다.
+          </p>
+          {workspace.visionAnalysis.findings.length > 0 ? (
+            <ol className="divide-y divide-[var(--color-hairline)] border-y border-[var(--color-hairline)]">
+              {workspace.visionAnalysis.findings.map((finding) => {
+                const imageIndex = workspace.ocrResults.findIndex(
+                  (result) => result.imageId === finding.imageId,
+                );
+
+                return (
+                  <li className="report-avoid-break grid gap-1.5 py-3" key={finding.id}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <SeverityBadge severity={finding.severity} />
+                      <span className="text-sm font-semibold">{finding.title}</span>
+                      <span className="text-xs text-[var(--color-muted)]">
+                        {imageIndex >= 0 ? `이미지 ${imageIndex + 1} · ` : ""}참고 신뢰도{" "}
+                        {Math.round(finding.confidence * 100)}%
+                      </span>
+                    </div>
+                    <p className="text-xs leading-5 text-[var(--color-body)]">
+                      {finding.description}
+                    </p>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="text-sm text-[var(--color-muted)]">시각 검토 후보가 없습니다.</p>
+          )}
         </ReportSection>
       ) : null}
 
@@ -295,9 +335,13 @@ function ReportPaper({ workspace }: { workspace: ReviewWorkspace }) {
         이 리포트는 브랜드 정책 사전과 일치한 표현을 정리한 검토 자료이며 자동 확정
         판정이 아닙니다. 오탐이 있을 수 있으며, 최종 게시 여부는 담당자가 실제 캠페인
         맥락을 보고 결정합니다.{" "}
-        {workspace.visionConnectionState === "not_configured"
-          ? "AI 이미지 분석은 연결되지 않았으며 대본과 이미지 OCR 문구만 검사했습니다."
-          : "AI 이미지 분석 결과는 이 리포트에 포함되지 않았습니다."}
+        {workspace.visionAnalysis
+          ? workspace.visionAnalysis.provider === "mockVisionProvider"
+            ? "AI 이미지 분석 항목은 Mock provider가 OCR 배치로 만든 예시이며 실제 이미지 분석 결과가 아닙니다."
+            : "AI 이미지 분석 항목은 참고용 시각 검토 후보이며 담당자 확인이 필요합니다."
+          : workspace.visionConnectionState === "not_configured"
+            ? "AI 이미지 분석은 연결되지 않았으며 대본과 이미지 OCR 문구만 검사했습니다."
+            : "AI 이미지 분석 결과는 이 리포트에 포함되지 않았습니다."}
       </footer>
     </article>
   );
@@ -308,11 +352,13 @@ function OcrFigure({
   index,
   ocrResults,
   result,
+  visionFindings,
 }: {
   findings: ReviewWorkspace["findings"];
   index: number;
   ocrResults: OcrResult[];
   result: OcrResult;
+  visionFindings: VisionAiFinding[];
 }) {
   const imageFindings = findings.filter((finding) => finding.imageId === result.imageId);
   const flagged = new Map<string, string>();
@@ -340,6 +386,22 @@ function OcrFigure({
                 key={region.id}
                 style={{
                   borderColor: flagged.get(region.id),
+                  height: `${region.height * 100}%`,
+                  left: `${region.x * 100}%`,
+                  top: `${region.y * 100}%`,
+                  width: `${region.width * 100}%`,
+                }}
+              />
+            ))}
+          {visionFindings
+            .filter((finding) => finding.imageId === result.imageId)
+            .flatMap((finding) => finding.regions ?? [])
+            .map((region) => (
+              <span
+                aria-hidden="true"
+                className="absolute rounded-[3px] border-[1.5px] border-dashed border-[var(--color-vision-overlay)]"
+                key={region.id}
+                style={{
                   height: `${region.height * 100}%`,
                   left: `${region.x * 100}%`,
                   top: `${region.y * 100}%`,

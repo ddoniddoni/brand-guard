@@ -8,6 +8,7 @@ import {
 } from "@/features/review/labels";
 import { countDecisions, getDecisionLabel } from "@/features/review/decisions";
 import { buildRevision } from "@/features/review/revision";
+import { getVisionProviderLabel } from "@/features/vision-ai/labels";
 import type { ReviewWorkspace } from "@/features/review/types";
 import { formatDate } from "@/lib/format";
 
@@ -67,6 +68,19 @@ export function createReviewReportMarkdown(workspace: ReviewWorkspace) {
     revision.appliedCount > 0
       ? `\n## 수정본\n\n적용한 수정 ${revision.appliedCount}건\n\n${revisionChanges}\n\n\`\`\`text\n${revision.text}\n\`\`\`\n`
       : "";
+  const vision = workspace.visionAnalysis;
+  const visionSection = vision
+    ? `\n## AI 이미지 분석 (${getVisionProviderLabel(vision.provider)}, 참고용)\n\n${vision.summary}\n\n${
+        vision.findings.length
+          ? vision.findings
+              .map(
+                (finding, index) =>
+                  `${index + 1}. **${finding.title}** · ${getSeverityLabel(finding.severity)} · 참고 신뢰도 ${Math.round(finding.confidence * 100)}%\n   - ${finding.description}\n   - ${finding.falsePositiveNote}`,
+              )
+              .join("\n")
+          : "시각 검토 후보가 없습니다."
+      }\n`
+    : "";
   const events = (workspace.events ?? []).length
     ? workspace.events
         .map(
@@ -88,6 +102,7 @@ export function createReviewReportMarkdown(workspace: ReviewWorkspace) {
 - 전체 검토 후보: ${report.totalFindingCount}개
 - 붙여넣은 문구 후보: ${report.pastedTextFindingCount}개
 - 이미지 OCR 후보: ${report.ocrFindingCount}개
+- AI 이미지 분석 참고 후보: ${vision ? `${vision.findings.length}개` : "미실행"}
 - 판정: 수정 필요 ${decisionCounts.needs_revision}개 · 오탐 ${decisionCounts.false_positive}개 · 허용 ${decisionCounts.accepted}개 · 미판정 ${decisionCounts.undecided}개
 
 ## 담당자 메모
@@ -97,7 +112,7 @@ ${report.reviewerMemo || "작성된 검수 메모가 없습니다."}
 ## 검토 후보
 
 ${findings}
-${revisionSection}
+${visionSection}${revisionSection}
 ## 상태 변경 기록
 
 ${events}

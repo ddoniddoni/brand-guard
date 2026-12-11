@@ -2,7 +2,7 @@
 
 import { FilePenLine, FileText, Image as ImageIcon } from "lucide-react";
 import type { CSSProperties } from "react";
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { FindingRail } from "@/components/review/result/FindingRail";
 import { OcrImageView } from "@/components/review/result/OcrImageView";
 import { ReportPanel } from "@/components/review/result/ReportPanel";
@@ -15,6 +15,7 @@ import {
   ReviewStatusPanel,
 } from "@/components/review/result/ReviewResultStates";
 import { TextDocument } from "@/components/review/result/TextDocument";
+import { VisionPanel } from "@/components/review/result/VisionPanel";
 import { getStoredPolicyTerms } from "@/features/policy/local-policy-store";
 import type { PolicyFinding, Severity } from "@/features/policy/types";
 import { correctOcrRegion } from "@/features/review/analysis";
@@ -47,13 +48,21 @@ import type {
   FindingDecisionValue,
   ReviewWorkspace,
 } from "@/features/review/types";
+import { applyVisionAnalysis, requestVisionAnalysis } from "@/features/vision-ai/client";
+import type { VisionConnection } from "@/features/vision-ai/types";
 import { cx } from "@/lib/utils";
 
 const workspaceStyle = {
   "--review-header-h": "var(--app-header-h)",
 } as CSSProperties;
 
-export function ReviewResultClient({ reviewId }: { reviewId: string }) {
+export function ReviewResultClient({
+  reviewId,
+  visionConnection,
+}: {
+  reviewId: string;
+  visionConnection: Pick<VisionConnection, "needsImageData" | "state">;
+}) {
   const [state, dispatch] = useReducer(
     reviewResultReducer,
     initialReviewResultState,
@@ -303,6 +312,36 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
     [updateWorkspace],
   );
 
+  const [visionRun, setVisionRun] = useState({ error: "", isRunning: false });
+  const [selectedVisionFindingId, setSelectedVisionFindingId] = useState("");
+
+  const runVisionAnalysis = useCallback(async () => {
+    if (!workspace) {
+      return;
+    }
+
+    setVisionRun({ error: "", isRunning: true });
+
+    try {
+      const record = await requestVisionAnalysis(
+        workspace,
+        getStoredPolicyTerms(),
+        visionConnection,
+      );
+      updateWorkspace((current) => applyVisionAnalysis(current, record));
+      setSelectedVisionFindingId("");
+      setVisionRun({ error: "", isRunning: false });
+    } catch (error) {
+      setVisionRun({
+        error:
+          error instanceof Error
+            ? error.message
+            : "AI 이미지 분석 중 오류가 발생했습니다.",
+        isRunning: false,
+      });
+    }
+  }, [updateWorkspace, visionConnection, workspace]);
+
   const revision = useMemo(
     () => (workspace ? buildRevision(workspace) : null),
     [workspace],
@@ -444,6 +483,7 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
         decisionCounts={decisionCounts}
         reviewJob={workspace.reviewJob}
         totalCount={sortedFindings.length}
+        visionState={visionConnection.state}
       />
 
       {isAnalysisBlocked ? (
@@ -505,6 +545,20 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
                   onSelectRegion={selectRegion}
                   selectedImageId={selectedImageId}
                   selectedRegionId={selectedRegionId}
+                  selectedVisionFindingId={selectedVisionFindingId}
+                  visionFindings={workspace.visionAnalysis?.findings}
+                  visionSlot={
+                    <VisionPanel
+                      connectionState={visionConnection.state}
+                      error={visionRun.error}
+                      imageId={selectedImageId || workspace.ocrResults[0]?.imageId || ""}
+                      isRunning={visionRun.isRunning}
+                      onRun={runVisionAnalysis}
+                      onSelectFinding={setSelectedVisionFindingId}
+                      record={workspace.visionAnalysis}
+                      selectedFindingId={selectedVisionFindingId}
+                    />
+                  }
                 />
               )}
             </div>
@@ -556,6 +610,7 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
               savedAt={workspace.report?.createdAt}
               savedNotice={savedNotice}
               storageError={storageError}
+              visionState={visionConnection.state}
             />
           </aside>
         </div>

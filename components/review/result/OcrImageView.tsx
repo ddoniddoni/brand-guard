@@ -1,7 +1,7 @@
 "use client";
 
 import { Minus, PencilLine, Plus } from "lucide-react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { memo, useMemo, useState } from "react";
 import { getSeverityLabel } from "@/features/policy/labels";
 import type { PolicyFinding } from "@/features/policy/types";
@@ -11,6 +11,7 @@ import {
   getSeverityColor,
 } from "@/features/review/result-view";
 import type { OcrResult, OcrTextRegion } from "@/features/review/types";
+import type { VisionAiFinding } from "@/features/vision-ai/types";
 import { cx } from "@/lib/utils";
 
 const zoomLevels = [1, 1.5, 2, 3];
@@ -23,6 +24,9 @@ export const OcrImageView = memo(function OcrImageView({
   onSelectRegion,
   selectedImageId,
   selectedRegionId,
+  selectedVisionFindingId = "",
+  visionFindings = [],
+  visionSlot,
 }: {
   findings: PolicyFinding[];
   ocrResults: OcrResult[];
@@ -31,6 +35,9 @@ export const OcrImageView = memo(function OcrImageView({
   onSelectRegion: (imageId: string, regionId: string) => void;
   selectedImageId: string;
   selectedRegionId: string;
+  selectedVisionFindingId?: string;
+  visionFindings?: VisionAiFinding[];
+  visionSlot?: ReactNode;
 }) {
   const [zoomIndex, setZoomIndex] = useState(0);
   const ocrResult =
@@ -175,6 +182,31 @@ export const OcrImageView = memo(function OcrImageView({
               className="block h-auto w-full"
               src={ocrResult.imageUrl}
             />
+            {visionFindings
+              .filter((finding) => finding.imageId === ocrResult.imageId)
+              .flatMap((finding) =>
+                (finding.regions ?? []).map((region) => (
+                  <span
+                    aria-hidden="true"
+                    className={cx(
+                      "vision-region pointer-events-none absolute rounded-[4px]",
+                      finding.id === selectedVisionFindingId
+                        ? "vision-region-selected"
+                        : null,
+                    )}
+                    data-vision-region={finding.id}
+                    key={`${finding.id}-${region.id}`}
+                    style={{
+                      height: `${region.height * 100}%`,
+                      left: `${region.x * 100}%`,
+                      top: `${region.y * 100}%`,
+                      width: `${region.width * 100}%`,
+                    }}
+                  >
+                    <span className="vision-region-tag">AI</span>
+                  </span>
+                )),
+              )}
             {ocrResult.regions.map((region, index) => (
               <RegionBox
                 findings={findingsByRegion.get(region.id) ?? []}
@@ -192,6 +224,8 @@ export const OcrImageView = memo(function OcrImageView({
           저장된 이미지 원본을 불러오지 못했습니다.
         </div>
       )}
+
+      {visionSlot}
 
       <RegionList
         findingsByRegion={findingsByRegion}
