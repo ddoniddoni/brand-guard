@@ -116,6 +116,68 @@ test.describe("BrandGuard policy review flow", () => {
     await expect(page.getByText("검토 후보 3개")).toBeVisible();
   });
 
+  test("user applies replacement suggestions and rechecks the revised copy", async ({
+    page,
+  }) => {
+    await page.goto("/reviews/new");
+    await page.getByLabel("검수 제목").fill("수정본 검수");
+    await page.getByLabel("브랜드명").fill("노스스타");
+    await page
+      .getByRole("textbox", { name: "대본 또는 광고 문구" })
+      .fill("지금 가입하면 무료 보장 혜택을 드립니다.\n업계 1위 브랜드와 함께하세요.");
+    await page.getByRole("button", { name: "콘텐츠 검수 시작" }).click();
+    await page.waitForURL(/\/reviews\/review-local-.+$/);
+
+    const findingList = page.getByTestId("finding-list");
+    const freeCard = findingList
+      .locator("[data-finding-card]")
+      .filter({ hasText: "무료 보장" });
+    const rankCard = findingList
+      .locator("[data-finding-card]")
+      .filter({ hasText: "업계 1위" });
+
+    // The first candidate in document order is open; apply its suggestion.
+    await freeCard.getByRole("button", { name: "수정 제안 적용" }).click();
+    await expect(freeCard).toContainText("수정 적용");
+    await expect(freeCard).toContainText("수정 필요");
+    await expect(page.getByRole("tab", { name: /수정본/ })).toContainText("1");
+
+    await page.getByRole("tab", { name: /수정본/ }).click();
+    const diff = page.getByRole("article", { name: "수정 전후 비교" });
+    await expect(diff.locator("del")).toHaveText("무료 보장");
+    await expect(diff.locator("ins")).toHaveText("조건 충족 시 제공");
+
+    await page.getByRole("button", { name: "수정본 다시 검사" }).click();
+    await expect(
+      page.getByText("수정본에 검토 후보 1개가 남아 있습니다"),
+    ).toBeVisible();
+
+    // Keyboard: select the remaining candidate and press A to apply.
+    await rankCard.getByRole("button", { expanded: false }).click();
+    await page.keyboard.press("a");
+    await expect(rankCard).toContainText("수정 적용");
+    await expect(
+      page.getByText("마지막 검사 이후 수정본이 바뀌었습니다"),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "수정본 다시 검사" }).click();
+    await expect(
+      page.getByText("수정본에서 등록된 정책과 일치한 표현이 없습니다"),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "수정본", exact: true }).click();
+    await expect(page.getByRole("article", { name: "수정본" })).toContainText(
+      "많은 고객이 선택한 브랜드와 함께하세요.",
+    );
+
+    // Undo one replacement.
+    await rankCard.getByRole("button", { name: "적용 취소" }).click();
+    await expect(page.getByRole("tab", { name: /수정본/ })).toContainText("1");
+    await expect(page.getByRole("article", { name: "수정본" })).toContainText(
+      "업계 1위 브랜드와 함께하세요.",
+    );
+  });
+
   test("review creation shows Korean validation errors", async ({ page }) => {
     await page.goto("/reviews/new");
 

@@ -12,6 +12,7 @@ import {
   severityOrder,
 } from "@/features/review/result-view";
 import type {
+  AppliedReplacement,
   DecisionCounts,
   FindingDecision,
   FindingDecisionValue,
@@ -20,15 +21,18 @@ import type {
 import { cx } from "@/lib/utils";
 
 export function FindingRail({
+  applicableFindingIds,
   decisionCounts,
   decisions,
   findings,
   ocrResults,
+  onApplyReplacement,
   onDecide,
   onSelect,
   onSeverityFilterChange,
   onSourceFilterChange,
   onToggleUndecidedOnly,
+  replacements,
   selectedFindingId,
   severityCounts,
   severityFilter,
@@ -37,15 +41,18 @@ export function FindingRail({
   sourceFilter,
   totalCount,
 }: {
+  applicableFindingIds: Set<string>;
   decisionCounts: DecisionCounts;
   decisions: Record<string, FindingDecision> | undefined;
   findings: PolicyFinding[];
   ocrResults: OcrResult[];
+  onApplyReplacement: (finding: PolicyFinding, text: string | null) => void;
   onDecide: (finding: PolicyFinding, decision: FindingDecisionValue | null) => void;
   onSelect: (finding: PolicyFinding) => void;
   onSeverityFilterChange: (value: SeverityFilter) => void;
   onSourceFilterChange: (value: SourceFilter) => void;
   onToggleUndecidedOnly: () => void;
+  replacements: Record<string, AppliedReplacement> | undefined;
   selectedFindingId: string;
   severityCounts: Record<Severity, number>;
   severityFilter: SeverityFilter;
@@ -133,11 +140,14 @@ export function FindingRail({
         {findings.length > 0 ? (
           findings.map((finding) => (
             <FindingCard
+              appliedReplacement={replacements?.[finding.id]?.text}
+              canApplyReplacement={applicableFindingIds.has(finding.id)}
               decision={decisions?.[finding.id]?.decision}
               finding={finding}
               isSelected={finding.id === selectedFindingId}
               key={finding.id}
               ocrResults={ocrResults}
+              onApplyReplacement={onApplyReplacement}
               onDecide={onDecide}
               onSelect={onSelect}
             />
@@ -149,8 +159,8 @@ export function FindingRail({
 
       {findings.length > 0 ? (
         <p className="hidden border-t border-[var(--color-hairline)] px-5 py-2 text-[11px] text-[var(--color-muted)] lg:block">
-          <Kbd>↑</Kbd> <Kbd>↓</Kbd> 후보 이동 · <Kbd>1</Kbd> 수정 필요 ·{" "}
-          <Kbd>2</Kbd> 오탐 · <Kbd>3</Kbd> 허용
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> 이동 · <Kbd>1</Kbd> 수정 필요 ·{" "}
+          <Kbd>2</Kbd> 오탐 · <Kbd>3</Kbd> 허용 · <Kbd>A</Kbd> 제안 적용
         </p>
       ) : null}
     </section>

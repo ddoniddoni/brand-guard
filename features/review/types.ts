@@ -49,6 +49,8 @@ export type Channel =
 
 export type OcrTextRegion = {
   confidence: number;
+  /** Set when a reviewer corrected the recognized text; holds the OCR output. */
+  correctedFrom?: string;
   height: number;
   id: string;
   imageId: string;
@@ -109,6 +111,7 @@ export type ReviewReport = {
   pastedTextFindingCount: number;
   reviewerMemo?: string;
   reviewJobId: string;
+  revisionCount?: number;
   summary: string;
   totalFindingCount: number;
   visionFindingCount: number;
@@ -120,6 +123,24 @@ export type VisionConnectionState =
   | "connection_failed"
   | "mock_mode";
 
+export type AppliedReplacement = {
+  appliedAt: string;
+  text: string;
+};
+
+export type RevisionRecheck = {
+  checkedAt: string;
+  findings: PolicyFinding[];
+  /** The revised text that was checked, to tell when the result is stale. */
+  text: string;
+};
+
+export type ReviewRevision = {
+  /** Replacement text keyed by the pasted-text finding it resolves. */
+  replacements: Record<string, AppliedReplacement>;
+  recheck?: RevisionRecheck;
+};
+
 export type ReviewWorkspace = {
   /** Reviewer decisions keyed by finding id. Missing entries are undecided. */
   decisions?: Record<string, FindingDecision>;
@@ -128,6 +149,7 @@ export type ReviewWorkspace = {
   ocrResults: OcrResult[];
   report?: ReviewReport;
   reviewJob: ReviewJob;
+  revision?: ReviewRevision;
   segments: TextSegment[];
   severityCounts: Record<Severity, number>;
   sourceCounts: Record<FindingSource, number>;

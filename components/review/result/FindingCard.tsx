@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, Check } from "lucide-react";
-import type { CSSProperties } from "react";
-import { memo } from "react";
+import { ArrowRight, Check, PencilLine, Undo2 } from "lucide-react";
+import type { CSSProperties, FormEvent } from "react";
+import { memo, useState } from "react";
 import { RegionCrop } from "@/components/review/result/RegionCrop";
 import { SeverityBadge } from "@/components/ui/SeverityBadge";
 import { getPolicyCategoryLabel } from "@/features/policy/labels";
@@ -13,6 +13,7 @@ import {
 } from "@/features/review/decisions";
 import {
   getFindingLocationLabel,
+  getFindingRegionBox,
   getHighlightRange,
   getSeverityColor,
 } from "@/features/review/result-view";
@@ -23,17 +24,23 @@ import type {
 import { cx } from "@/lib/utils";
 
 export const FindingCard = memo(function FindingCard({
+  appliedReplacement,
+  canApplyReplacement,
   decision,
   finding,
   isSelected,
   ocrResults,
+  onApplyReplacement,
   onDecide,
   onSelect,
 }: {
+  appliedReplacement?: string;
+  canApplyReplacement: boolean;
   decision?: FindingDecisionValue;
   finding: PolicyFinding;
   isSelected: boolean;
   ocrResults: OcrResult[];
+  onApplyReplacement: (finding: PolicyFinding, text: string | null) => void;
   onDecide: (finding: PolicyFinding, decision: FindingDecisionValue | null) => void;
   onSelect: (finding: PolicyFinding) => void;
 }) {
@@ -41,9 +48,7 @@ export const FindingCard = memo(function FindingCard({
   const ocrResult = ocrResults.find(
     (result) => result.imageId === finding.imageId,
   );
-  const region = ocrResult?.regions.find(
-    (item) => item.id === finding.regionId,
-  );
+  const region = getFindingRegionBox(finding, ocrResults);
 
   return (
     <article
@@ -67,6 +72,11 @@ export const FindingCard = memo(function FindingCard({
           <span className="min-w-0 flex-1 truncate text-xs text-[var(--color-muted)]">
             {location}
           </span>
+          {appliedReplacement !== undefined ? (
+            <span className="shrink-0 rounded-full bg-[var(--color-surface-strong)] px-2 py-0.5 text-[11px] font-medium">
+              수정 적용
+            </span>
+          ) : null}
           {decision ? <DecisionChip decision={decision} /> : null}
         </span>
         <span className="text-[15px] font-semibold leading-6">
@@ -108,27 +118,12 @@ export const FindingCard = memo(function FindingCard({
             {finding.reason}
           </p>
 
-          {finding.replacementSuggestion ? (
-            <div className="rounded-lg bg-[var(--color-surface-soft)] px-3 py-2.5">
-              <p className="text-xs font-medium text-[var(--color-muted)]">
-                수정 제안
-              </p>
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm leading-6">
-                <span className="text-[var(--color-muted)] line-through decoration-[var(--color-muted-soft)]">
-                  {finding.matchedTerm}
-                </span>
-                <ArrowRight
-                  aria-label="에서"
-                  className="shrink-0 text-[var(--color-muted)]"
-                  size={14}
-                  strokeWidth={1.8}
-                />
-                <span className="font-medium">
-                  {finding.replacementSuggestion}
-                </span>
-              </p>
-            </div>
-          ) : null}
+          <SuggestionBox
+            appliedText={appliedReplacement}
+            canApply={canApplyReplacement}
+            finding={finding}
+            onApply={(text) => onApplyReplacement(finding, text)}
+          />
 
           <div className="grid gap-1.5">
             <p className="text-xs font-medium text-[var(--color-muted)]">
@@ -215,5 +210,147 @@ function ContextQuote({ finding }: { finding: PolicyFinding }) {
       </mark>
       {text.slice(range.end)}
     </>
+  );
+}
+
+function SuggestionBox({
+  appliedText,
+  canApply,
+  finding,
+  onApply,
+}: {
+  appliedText?: string;
+  canApply: boolean;
+  finding: PolicyFinding;
+  onApply: (text: string | null) => void;
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const suggestion = finding.replacementSuggestion;
+
+  if (!suggestion && !canApply && appliedText === undefined) {
+    return null;
+  }
+
+  const startEditing = () => {
+    setDraft(suggestion ?? "");
+    setIsEditing(true);
+  };
+
+  const submitDraft = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (draft.trim()) {
+      onApply(draft.trim());
+      setIsEditing(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-2 rounded-lg bg-[var(--color-surface-soft)] px-3 py-2.5">
+      <p className="text-xs font-medium text-[var(--color-muted)]">
+        {appliedText !== undefined ? "적용한 수정" : "수정 제안"}
+      </p>
+
+      {isEditing ? (
+        <form className="grid gap-2" onSubmit={submitDraft}>
+          <input
+            aria-label="대체 표현 직접 입력"
+            autoFocus
+            className="app-input min-h-9 px-2.5 text-sm"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setIsEditing(false);
+              }
+            }}
+            value={draft}
+          />
+          <div className="flex gap-1.5">
+            <button
+              className="inline-flex min-h-8 items-center rounded-full bg-[var(--color-primary)] px-3 text-xs font-medium text-[var(--color-on-primary)] disabled:opacity-50"
+              disabled={!draft.trim()}
+              type="submit"
+            >
+              적용
+            </button>
+            <button
+              className="inline-flex min-h-8 items-center rounded-full px-3 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+              onClick={() => setIsEditing(false)}
+              type="button"
+            >
+              취소
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {appliedText !== undefined || suggestion ? (
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm leading-6">
+              <span className="text-[var(--color-muted)] line-through decoration-[var(--color-muted-soft)]">
+                {finding.matchedTerm}
+              </span>
+              <ArrowRight
+                aria-label="에서"
+                className="shrink-0 text-[var(--color-muted)]"
+                size={14}
+                strokeWidth={1.8}
+              />
+              <span className="font-medium">{appliedText ?? suggestion}</span>
+            </p>
+          ) : null}
+
+          {appliedText !== undefined ? (
+            <div className="flex gap-1.5">
+              <button
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--color-hairline)] bg-[var(--color-panel)] px-3 text-xs font-medium hover:bg-[var(--color-surface-strong)]"
+                onClick={() => onApply(null)}
+                type="button"
+              >
+                <Undo2 aria-hidden="true" size={13} strokeWidth={1.8} />
+                적용 취소
+              </button>
+              <button
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+                onClick={() => {
+                  setDraft(appliedText);
+                  setIsEditing(true);
+                }}
+                type="button"
+              >
+                <PencilLine aria-hidden="true" size={13} strokeWidth={1.8} />
+                고쳐 쓰기
+              </button>
+            </div>
+          ) : canApply ? (
+            <div className="flex flex-wrap gap-1.5">
+              {suggestion ? (
+                <button
+                  aria-keyshortcuts="A"
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[var(--color-primary)] px-3 text-xs font-medium text-[var(--color-on-primary)] hover:bg-[var(--color-primary-active)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)] focus-visible:ring-offset-2"
+                  onClick={() => onApply(suggestion)}
+                  type="button"
+                >
+                  <Check aria-hidden="true" size={13} strokeWidth={2} />
+                  수정 제안 적용
+                </button>
+              ) : null}
+              <button
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--color-hairline)] bg-[var(--color-panel)] px-3 text-xs font-medium hover:bg-[var(--color-surface-strong)]"
+                onClick={startEditing}
+                type="button"
+              >
+                <PencilLine aria-hidden="true" size={13} strokeWidth={1.8} />
+                직접 입력
+              </button>
+            </div>
+          ) : finding.source === "image_ocr" ? (
+            <p className="text-xs leading-5 text-[var(--color-muted)]">
+              이미지 속 문구는 디자인 원본에서 수정한 뒤 다시 검수하세요.
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }

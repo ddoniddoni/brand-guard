@@ -44,6 +44,8 @@ export type TextSegment = {
   sentenceIndex?: number;
   source: "pasted_text" | "image_ocr";
   text: string;
+  /** Where `text` starts in the full source text it was split from. */
+  textOffset?: number;
 };
 
 export type PolicyFinding = {
@@ -63,6 +65,8 @@ export type PolicyFinding = {
   policyTermId?: string;
   reason: string;
   regionId?: string;
+  /** Every OCR region the match touches, when it spans more than one line. */
+  regionIds?: string[];
   replacementSuggestion?: string;
   reviewJobId: string;
   segmentId?: string;

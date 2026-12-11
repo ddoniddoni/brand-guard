@@ -83,17 +83,61 @@ export function getFindingLocationLabel(
   const imageIndex = ocrResults.findIndex(
     (result) => result.imageId === finding.imageId,
   );
-  const regionIndex =
+  const regionNumbers =
     imageIndex >= 0
-      ? ocrResults[imageIndex].regions.findIndex(
-          (region) => region.id === finding.regionId,
-        )
-      : -1;
+      ? getFindingRegionIds(finding)
+          .map(
+            (regionId) =>
+              ocrResults[imageIndex].regions.findIndex(
+                (region) => region.id === regionId,
+              ) + 1,
+          )
+          .filter((regionNumber) => regionNumber > 0)
+      : [];
   const imageLabel = imageIndex >= 0 ? `이미지 ${imageIndex + 1}` : "이미지";
 
-  return regionIndex >= 0
-    ? `${imageLabel} · 영역 ${regionIndex + 1}`
+  if (regionNumbers.length > 1) {
+    return `${imageLabel} · 영역 ${regionNumbers[0]}-${regionNumbers[regionNumbers.length - 1]} (줄바꿈)`;
+  }
+
+  return regionNumbers.length === 1
+    ? `${imageLabel} · 영역 ${regionNumbers[0]}`
     : `${imageLabel} OCR 문구`;
+}
+
+export function getFindingRegionIds(finding: PolicyFinding) {
+  if (finding.regionIds?.length) {
+    return finding.regionIds;
+  }
+
+  return finding.regionId ? [finding.regionId] : [];
+}
+
+/** Bounding box covering every region a finding touches. */
+export function getFindingRegionBox(
+  finding: PolicyFinding,
+  ocrResults: OcrResult[],
+) {
+  const regionIds = new Set(getFindingRegionIds(finding));
+  const regions =
+    ocrResults
+      .find((result) => result.imageId === finding.imageId)
+      ?.regions.filter((region) => regionIds.has(region.id)) ?? [];
+
+  if (regions.length === 0) {
+    return null;
+  }
+
+  const x = Math.min(...regions.map((region) => region.x));
+  const y = Math.min(...regions.map((region) => region.y));
+
+  return {
+    confidence: Math.min(...regions.map((region) => region.confidence)),
+    height: Math.max(...regions.map((region) => region.y + region.height)) - y,
+    width: Math.max(...regions.map((region) => region.x + region.width)) - x,
+    x,
+    y,
+  };
 }
 
 /** Document order: pasted text first by position, then images by region. */
