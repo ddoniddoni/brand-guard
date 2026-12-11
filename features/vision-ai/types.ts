@@ -17,13 +17,32 @@ export type VisionAiFinding = {
   evidence: string[];
   falsePositiveNote: string;
   id: string;
+  /** Image the finding refers to; regions are normalized to that image (0-1). */
+  imageId?: string;
   regions?: ImageRegion[];
   severity: Severity;
   title: string;
 };
 
+/** OCR layout the client may send without the image pixels themselves. */
+export type VisionImageInput = {
+  fileName?: string;
+  imageId: string;
+  ocrRegions: Array<{
+    confidence: number;
+    height: number;
+    id: string;
+    text: string;
+    width: number;
+    x: number;
+    y: number;
+  }>;
+};
+
 export type VisionAnalysisInput = {
   brandName: string;
+  images: VisionImageInput[];
+  /** Image data, sent only to providers that declare `needsImageData`. */
   imageUrls: string[];
   ocrText: string;
   policySummary: string;
@@ -46,6 +65,19 @@ export type VisionProviderId =
 
 export type VisionConnection = {
   detail: string;
+  /** Whether the provider needs image pixels (mock and disabled do not). */
+  needsImageData: boolean;
   provider: VisionProviderId;
   state: VisionConnectionState;
 };
+
+/** Stored with a review: which provider produced which candidates, and when. */
+export type VisionAnalysisRecord = VisionAnalysisResult & {
+  analyzedAt: string;
+  provider: VisionProviderId;
+  state: VisionConnectionState;
+};
+
+export function canRunVisionAnalysis(state: VisionConnectionState) {
+  return state === "mock_mode" || state === "configured";
+}

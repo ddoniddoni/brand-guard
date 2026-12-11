@@ -1,3 +1,4 @@
+import type { VisionAnalysisRecord } from "@/features/vision-ai/types";
 import type {
   FindingSource,
   PolicyFinding,
@@ -153,5 +154,7 @@ export type ReviewWorkspace = {
   segments: TextSegment[];
   severityCounts: Record<Severity, number>;
   sourceCounts: Record<FindingSource, number>;
+  /** Optional AI image analysis result (reference candidates, never verdicts). */
+  visionAnalysis?: VisionAnalysisRecord;
   visionConnectionState: VisionConnectionState;
 };

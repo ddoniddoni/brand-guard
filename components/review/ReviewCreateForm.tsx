@@ -30,6 +30,7 @@ import {
 import {
   createReviewWorkspace,
   type ReviewImageInput,
+  updateStoredWorkspace,
 } from "@/features/review/local-review-store";
 import {
   reviewCreateSchema,
@@ -39,6 +40,9 @@ import type { Channel, ContentType } from "@/features/review/types";
 import { extractImageTextWithTesseract } from "@/features/ocr/tesseract-client";
 import { sampleCampaign } from "@/features/demo/sample-data";
 import { cx } from "@/lib/utils";
+import { applyVisionAnalysis, requestVisionAnalysis } from "@/features/vision-ai/client";
+import { getVisionStatusLabel } from "@/features/vision-ai/labels";
+import { canRunVisionAnalysis, type VisionConnection } from "@/features/vision-ai/types";
 
 const contentTypes: ContentType[] = [
   "video_script",
@@ -73,6 +77,8 @@ const reviewStages = [
   "검수 리포트 생성",
 ] as const;
 
+const visionStage = "AI 이미지 분석 실행";
+
 type ReviewProgressState = {
   imageCount: number;
   imageIndex: number;
@@ -87,7 +93,11 @@ type UploadedImage = {
   previewUrl: string;
 };
 
-export function ReviewCreateForm() {
+export function ReviewCreateForm({
+  visionConnection,
+}: {
+  visionConnection: Pick<VisionConnection, "needsImageData" | "state">;
+}) {
   const router = useRouter();
   const [images, setImages] = useState<UploadedImage[]>([]);
   const imagesRef = useRef<UploadedImage[]>([]);
@@ -100,6 +110,7 @@ export function ReviewCreateForm() {
     getDefaultPolicyTerms,
   );
   const [progress, setProgress] = useState<ReviewProgressState>(initialProgress);
+  const isVisionEnabled = canRunVisionAnalysis(visionConnection.state);
   const [ocrProgress, setOcrProgress] = useState(0);
   const form = useForm<ReviewCreateInput>({
     defaultValues: {
@@ -245,7 +256,20 @@ export function ReviewCreateForm() {
         images: imageInputs,
         input,
         reviewerName: "김민서",
+        visionConnectionState: visionConnection.state,
       });
+
+      if (isVisionEnabled && imageInputs.length > 0) {
+        setProgress((current) => ({ ...current, stage: 6 }));
+        try {
+          const record = await requestVisionAnalysis(workspace, policyTerms, visionConnection);
+          updateStoredWorkspace(workspace.reviewJob.id, (stored) =>
+            applyVisionAnalysis(stored, record),
+          );
+        } catch {
+          // Vision analysis is optional; the result page offers a rerun.
+        }
+      }
 
       router.push(`/reviews/${workspace.reviewJob.id}`);
     } catch (error) {
@@ -439,9 +463,12 @@ export function ReviewCreateForm() {
           <p className="flex items-start gap-2 text-xs leading-5 text-[var(--color-muted)]">
             <Sparkles aria-hidden="true" className="mt-0.5 shrink-0" size={13} strokeWidth={1.8} />
             <span>
-              AI 이미지 분석 미연결 — 대본/문구와 OCR 문구를 검사합니다.{" "}
+              {getVisionStatusLabel(visionConnection.state)} —{" "}
+              {isVisionEnabled
+                ? "이미지를 올리면 OCR 이후 시각 검토 후보를 참고용으로 추가합니다."
+                : "대본/문구와 OCR 문구를 검사합니다."}{" "}
               <Link className="underline underline-offset-4 hover:text-[var(--color-ink)]" href="/settings/ai">
-                연결 설정
+                {isVisionEnabled ? "설정 보기" : "연결 설정"}
               </Link>
             </span>
           </p>
@@ -449,6 +476,7 @@ export function ReviewCreateForm() {
 
         <ReviewSubmitState
           hasImages={images.length > 0}
+          stages={isVisionEnabled && images.length > 0 ? [...reviewStages, visionStage] : reviewStages}
           isAnalyzing={isAnalyzing}
           ocrProgress={ocrProgress}
           progress={progress}
@@ -599,19 +627,21 @@ function ReviewSubmitState({
   isAnalyzing,
   ocrProgress,
   progress,
+  stages,
   submitError,
 }: {
   hasImages: boolean;
   isAnalyzing: boolean;
   ocrProgress: number;
   progress: ReviewProgressState;
+  stages: readonly string[];
   submitError: string;
 }) {
   return (
     <div className="grid gap-3 border-t border-[var(--color-hairline)] px-4 py-4 sm:px-6">
       {isAnalyzing ? (
         <ol aria-label="검수 진행 단계" className="grid gap-1.5" role="status">
-          {reviewStages.map((label, index) => {
+          {stages.map((label, index) => {
             const state =
               index < progress.stage ? "done" : index === progress.stage ? "active" : "pending";
             const isOcrStage = index === 3 || index === 4;

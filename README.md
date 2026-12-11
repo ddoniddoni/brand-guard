@@ -85,7 +85,7 @@ OCR이 찾은 문구 영역을 이미지 위에 표시합니다. 영역, 추출 
 | 검토 | 후보별 판정(수정 필요·오탐·허용), 판정 진행률, 키보드 단축키, 상태 변경 기록 |
 | 수정본 | 수정 제안 적용 또는 직접 입력, 원문과 수정본 비교, 수정본 복사, 재검사와 재검사 이후 변경 감지, 적용 취소 |
 | 리포트 | 검수 메모 저장, Markdown 내보내기, 인쇄용 리포트(A4 / PDF) |
-| AI 이미지 분석 | provider 구조(disabled · mock · server)와 연결 상태 화면. API Key는 서버 환경 변수로만 읽음 |
+| AI 이미지 분석 | provider 구조(disabled · mock · server)와 연결 상태 화면. Mock 모드에서는 OCR 이후 참고용 시각 검토 후보를 만들어 이미지 위 점선 영역, 결과 화면, 인쇄 리포트에 표시. API Key는 서버 환경 변수로만 읽음 |
 
 ---
 
@@ -148,6 +148,12 @@ NFKC 변환, 소문자화, 공백 정리를 하면 문자열 길이가 바뀝니
 provider로 바꿀 수 있습니다. API Key는 서버 코드(`server-only`)에서만 읽고,
 브라우저에는 연결 상태만 전달합니다.
 
+분석은 Server Action(`analyzeReviewImagesAction`)으로만 실행하며, 입력은 Zod로
+크기를 제한합니다. 이미지 원본은 `needsImageData`를 선언한 provider에만 보냅니다.
+Mock provider는 픽셀을 보지 않고 OCR 영역의 위치, 크기, 신뢰도만으로 "혜택 문구 대비
+조건 표기가 작은지" 같은 예시 후보를 결정적으로 만듭니다. 시각 검토 후보는 정책
+후보와 따로 두고, 판정 진행이나 수정 적용에는 넣지 않습니다.
+
 ---
 
 ## 기술 스택
@@ -171,7 +177,7 @@ npm run dev          # http://localhost:3000
 환경 변수를 설정합니다.
 
 ```bash
-VISION_AI_MODE=mock                 # 예시 결과를 쓰는 mock provider
+VISION_AI_MODE=mock                 # OCR 배치로 참고용 예시 후보를 만드는 mock provider
 VISION_AI_MODE=server               # server provider 자리 (endpoint 연결은 확장 과제)
 VISION_AI_API_KEY=...               # server 모드에서 필요, 서버에서만 읽음
 ```
@@ -181,7 +187,7 @@ VISION_AI_API_KEY=...               # server 모드에서 필요, 서버에서�
 ```bash
 npm run lint
 npx tsc --noEmit
-npm run test:e2e     # 프로덕션 빌드 후 Playwright E2E 14개
+npm run test:e2e     # 프로덕션 빌드 후 Playwright E2E 16개 (mock 비전 서버 포함)
 npm run screenshots  # README 스크린샷과 docs/demo.gif 다시 생성 (Python Pillow 필요)
 ```
 
@@ -194,6 +200,7 @@ E2E는 다음 흐름을 확인합니다.
 - 샘플 캠페인 실행
 - 정책 패널 검증, 매칭 미리보기, 사용 끄기, 삭제
 - 인쇄용 리포트, 폼 유효성 오류, AI 설정, 테마 전환
+- `VISION_AI_MODE=mock` 서버(포트 3101)에서 AI 이미지 분석 실행, 저장, 리포트 반영
 
 ## 프로젝트 구조
 

@@ -13,7 +13,7 @@ const connectionCopy = {
     tone: "var(--color-risk-high-text)",
   },
   mock_mode: {
-    status: "AI 이미지 분석 mock 모드",
+    status: "AI 이미지 분석 Mock 모드",
     tone: "var(--color-risk-medium-text)",
   },
   not_configured: {
@@ -35,7 +35,7 @@ const providerRows: Array<{
     name: "Disabled",
   },
   {
-    description: "고정된 예시 결과로 화면과 흐름을 확인합니다. 외부 호출이나 API Key를 쓰지 않습니다.",
+    description: "OCR 문구의 위치와 크기로 시각 검토 후보 예시를 만들어 화면과 흐름을 확인합니다. 이미지 원본을 서버로 보내지 않고, 외부 호출이나 API Key를 쓰지 않습니다.",
     env: "VISION_AI_MODE=mock",
     id: "mockVisionProvider",
     name: "Mock",

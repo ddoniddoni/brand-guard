@@ -7,17 +7,24 @@ import {
   getContentTypeLabel,
   getReviewChannelLabel,
 } from "@/features/policy/labels";
-import type { DecisionCounts, ReviewJob } from "@/features/review/types";
+import type {
+  DecisionCounts,
+  ReviewJob,
+  VisionConnectionState,
+} from "@/features/review/types";
+import { getVisionStatusLabel } from "@/features/vision-ai/labels";
 import { formatDate } from "@/lib/format";
 
 export function ReviewResultHeader({
   decisionCounts,
   reviewJob,
   totalCount,
+  visionState,
 }: {
   decisionCounts?: DecisionCounts;
   reviewJob: ReviewJob;
   totalCount: number;
+  visionState: VisionConnectionState;
 }) {
   const decidedCount = decisionCounts
     ? totalCount - decisionCounts.undecided
@@ -81,14 +88,30 @@ export function ReviewResultHeader({
           <Link
             className="hidden min-h-7 items-center gap-1.5 rounded-full border border-[var(--color-hairline)] px-3 text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)] lg:inline-flex"
             href="/settings/ai"
-            title="텍스트와 OCR 기준으로 검수했습니다. API Key를 연결하면 시각 요소 분석을 추가할 수 있습니다."
+            title={getVisionHeaderHint(visionState)}
           >
             <Sparkles aria-hidden="true" size={13} strokeWidth={1.8} />
-            AI 이미지 분석 미연결
+            {getVisionStatusLabel(visionState)}
           </Link>
           <ReviewStatusBadge status={reviewJob.status} />
         </div>
       </div>
     </header>
   );
+}
+
+function getVisionHeaderHint(state: VisionConnectionState) {
+  if (state === "mock_mode") {
+    return "Mock provider가 OCR 배치로 참고용 시각 검토 후보 예시를 만듭니다. 실제 이미지 분석 결과가 아닙니다.";
+  }
+
+  if (state === "configured") {
+    return "서버에서 AI 이미지 분석을 실행합니다. 결과는 참고용이며 담당자 검토가 필요합니다.";
+  }
+
+  if (state === "connection_failed") {
+    return "AI 이미지 분석 서버 설정을 확인해야 합니다. 텍스트와 OCR 검수는 그대로 동작합니다.";
+  }
+
+  return "텍스트와 OCR 기준으로 검수했습니다. API Key를 연결하면 시각 요소 분석을 추가할 수 있습니다.";
 }
