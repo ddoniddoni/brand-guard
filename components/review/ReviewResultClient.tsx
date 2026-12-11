@@ -49,7 +49,9 @@ import type {
 } from "@/features/review/types";
 import { cx } from "@/lib/utils";
 
-const workspaceStyle = { "--review-header-h": "76px" } as CSSProperties;
+const workspaceStyle = {
+  "--review-header-h": "var(--app-header-h)",
+} as CSSProperties;
 
 export function ReviewResultClient({ reviewId }: { reviewId: string }) {
   const [state, dispatch] = useReducer(
@@ -550,6 +552,7 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
               onExport={exportReport}
               onMemoChange={(value) => dispatch({ memo: value, type: "setMemo" })}
               onSave={saveReport}
+              reviewId={workspace.reviewJob.id}
               savedAt={workspace.report?.createdAt}
               savedNotice={savedNotice}
               storageError={storageError}

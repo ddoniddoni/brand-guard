@@ -12,7 +12,6 @@ export default function AiSettingsPage() {
     <AppShell activePath="/settings/ai">
       <PageHeader
         description="AI 이미지 분석은 확장 기능입니다. API Key 연결 전에도 텍스트 검사와 OCR 검사는 계속 동작합니다."
-        eyebrow="AI 설정"
         title="AI 이미지 분석 연결"
       />
       <AiConnectionStatus connection={connection} />

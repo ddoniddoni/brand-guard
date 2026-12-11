@@ -49,6 +49,21 @@ export function getMatchTypeLabel(matchType: MatchType) {
   return labels[matchType];
 }
 
+export function getMatchTypeDescription(matchType: MatchType) {
+  const descriptions: Record<MatchType, string> = {
+    contains:
+      "문장 어디에 있든 찾습니다. 영문 대소문자와 연속된 공백은 구분하지 않습니다.",
+    exact:
+      "앞뒤에 다른 글자나 숫자가 붙지 않고 독립된 단어로 쓰였을 때만 찾습니다.",
+    normalized:
+      "띄어쓰기를 모두 무시하고 찾습니다. '무료보장'과 '무료 보 장'도 일치합니다.",
+    regex:
+      "정규식 패턴으로 찾습니다. 대소문자는 구분하지 않으며 패턴은 200자까지 허용됩니다.",
+  };
+
+  return descriptions[matchType];
+}
+
 export function getFindingSourceLabel(source: FindingSource) {
   const labels: Record<FindingSource, string> = {
     image_ocr: "이미지 OCR",

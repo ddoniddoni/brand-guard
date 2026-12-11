@@ -9,7 +9,7 @@ export default async function ReviewResultPage({
   const { id } = await params;
 
   return (
-    <AppShell activePath="/reviews">
+    <AppShell activePath="/history">
       <ReviewResultClient reviewId={id} />
     </AppShell>
   );

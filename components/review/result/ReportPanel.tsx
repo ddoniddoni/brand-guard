@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Loader2, Save, Sparkles } from "lucide-react";
+import { Download, Loader2, Printer, Save, Sparkles } from "lucide-react";
 import Link from "next/link";
 import type { DecisionCounts } from "@/features/review/types";
 
@@ -11,6 +11,7 @@ export function ReportPanel({
   onExport,
   onMemoChange,
   onSave,
+  reviewId,
   savedAt,
   savedNotice,
   storageError,
@@ -21,6 +22,7 @@ export function ReportPanel({
   onExport: () => void;
   onMemoChange: (value: string) => void;
   onSave: () => void;
+  reviewId: string;
   savedAt?: string;
   savedNotice: boolean;
   storageError: string;
@@ -48,7 +50,7 @@ export function ReportPanel({
         />
       </label>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
         <button
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-on-primary)] hover:bg-[var(--color-primary-active)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)] focus-visible:ring-offset-2 disabled:opacity-60"
           disabled={isSaving}
@@ -62,16 +64,23 @@ export function ReportPanel({
           )}
           검수 리포트 저장
         </button>
+        <Link
+          aria-label="리포트 인쇄 보기"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[var(--color-hairline)] px-3.5 text-sm font-medium hover:bg-[var(--color-surface-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]"
+          href={`/reviews/${reviewId}/report`}
+          title="인쇄용 리포트 보기 · PDF 저장"
+        >
+          <Printer aria-hidden="true" size={16} strokeWidth={1.8} />
+        </Link>
         <button
           aria-label="리포트 내보내기"
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[var(--color-hairline)] px-4 text-sm font-medium hover:bg-[var(--color-surface-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)] disabled:cursor-not-allowed disabled:opacity-45"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[var(--color-hairline)] px-3.5 text-sm font-medium hover:bg-[var(--color-surface-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)] disabled:cursor-not-allowed disabled:opacity-45"
           disabled={!savedAt}
           onClick={onExport}
           title={savedAt ? "Markdown 리포트 내보내기" : "리포트를 먼저 저장하세요"}
           type="button"
         >
           <Download aria-hidden="true" size={16} strokeWidth={1.8} />
-          <span className="hidden sm:inline">내보내기</span>
         </button>
       </div>
 

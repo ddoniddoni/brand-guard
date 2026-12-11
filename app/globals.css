@@ -1,61 +1,56 @@
 @import "tailwindcss";
 
-:root {
+/* ------------------------------------------------------------------
+   BrandGuard design tokens — see DESIGN.md.
+   Neutral ink-on-paper surfaces; color is reserved for severity, so a
+   candidate's color always means "how urgent", never decoration.
+   ------------------------------------------------------------------ */
+:root,
+.theme-light {
   color-scheme: light;
   --background: #ffffff;
-  --foreground: #000000;
-  --font-brand-display: Inter, "SF Pro Display", -apple-system,
-    BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-brand-sans: Inter, "SF Pro Text", -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --foreground: #0a0a0a;
+  --font-brand-sans: Inter, "Pretendard Variable", Pretendard, "SF Pro Text",
+    -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
   --font-brand-mono: "JetBrains Mono", "SFMono-Regular", Consolas,
     "Liberation Mono", Menlo, monospace;
-  --color-primary: #000000;
-  --color-primary-active: #242424;
-  --color-primary-disabled: #cfcfcf;
-  --color-on-primary: #ffffff;
-  --color-panel: #ffffff;
-  --color-ink: #000000;
-  --color-body: #222222;
-  --color-body-strong: #000000;
-  --color-muted: #5f5f5f;
-  --color-muted-soft: #7a7a7a;
-  --color-hairline: #e6e6e6;
-  --color-hairline-soft: #f1f1f1;
+
+  /* Brand — logo mark only. */
+  --color-brand: #1f1d3d;
+  --color-brand-accent: #dceeb1;
+  --color-brand-wordmark: #6b4fc0;
+
+  /* Surfaces */
   --color-canvas: #ffffff;
-  --color-inverse-canvas: #000000;
-  --color-inverse-ink: #ffffff;
-  --color-on-inverse-soft: rgba(255, 255, 255, 0.16);
-  --color-link: #000000;
-  --color-info: #000000;
-  --color-info-bg: #f7f7f5;
-  --color-info-border: #000000;
-  --color-highlight-bg: #000000;
-  --color-highlight-text: #ffffff;
-  --color-selected-row: #f7f7f5;
+  --color-panel: #ffffff;
   --color-surface-soft: #f7f7f5;
   --color-surface-card: #f7f7f5;
-  --color-surface-strong: #ededed;
-  --color-surface-dark: #000000;
-  --color-surface-dark-elevated: #1f1d3d;
-  --color-surface-dark-soft: #171717;
-  --color-panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
-  --color-block-lime: #dceeb1;
-  --color-block-lilac: #c5b0f4;
-  --color-block-cream: #f4ecd6;
-  --color-block-pink: #efd4d4;
-  --color-block-mint: #c8e6cd;
-  --color-block-coral: #f3c9b6;
-  --color-block-navy: #1f1d3d;
-  --color-accent-magenta: #ff3d8b;
-  --color-semantic-success: #1ea64a;
-  --color-signature-cream: #f4ecd6;
-  --color-signature-peach: #f3c9b6;
-  --color-review-canvas: #000000;
-  --color-review-canvas-panel: #171717;
-  --color-review-overlay-hand: #ff3d8b;
-  --color-review-overlay-ocr: #c5b0f4;
-  --color-review-overlay-symbol: #dceeb1;
+  --color-surface-strong: #ededeb;
+  --color-selected-row: #f4f4f1;
+  --color-inverse-canvas: #0a0a0a;
+  --color-inverse-ink: #ffffff;
+
+  /* Lines */
+  --color-hairline: #e6e6e3;
+  --color-hairline-soft: #f1f1ee;
+
+  /* Text */
+  --color-ink: #0a0a0a;
+  --color-body: #2a2a2a;
+  --color-muted: #5f5f5c;
+  --color-muted-soft: #8a8a86;
+
+  /* Actions */
+  --color-primary: #0a0a0a;
+  --color-primary-active: #2b2b2b;
+  --color-primary-disabled: #cfcfcc;
+  --color-on-primary: #ffffff;
+  --color-info-bg: #f7f7f5;
+  --color-info-border: #0a0a0a;
+  --color-semantic-success: #1a7f43;
+
+  /* Severity — text tone doubles as the --sev accent for marks/regions. */
   --color-risk-low-bg: #eaf7ee;
   --color-risk-low-text: #18723a;
   --color-risk-medium-bg: #fff7d6;
@@ -64,64 +59,49 @@
   --color-risk-high-text: #b54708;
   --color-risk-critical-bg: #fde8e7;
   --color-risk-critical-text: #b42318;
-  --color-scrollbar-track: #f7f7f5;
-  --color-scrollbar-thumb: #cfcfcf;
-  --color-scrollbar-thumb-hover: #000000;
-  --radius-panel: 24px;
+
+  --color-scrollbar-track: transparent;
+  --color-scrollbar-thumb: #d4d4d0;
+  --color-scrollbar-thumb-hover: #8a8a86;
+
+  /* Shape */
+  --radius-panel: 12px;
   --radius-control: 9999px;
   --radius-input: 8px;
+
+  /* Layout */
+  --app-sidebar-w: 232px;
+  --app-header-h: 76px;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #000000;
-  --foreground: #ffffff;
-  --color-primary: #ffffff;
-  --color-primary-active: #e6e6e6;
-  --color-primary-disabled: #3d3d3d;
-  --color-on-primary: #000000;
-  --color-panel: #000000;
-  --color-ink: #ffffff;
-  --color-body: #e8e8e8;
-  --color-body-strong: #ffffff;
-  --color-muted: #b8b8b8;
-  --color-muted-soft: #8f8f8f;
-  --color-hairline: #2f2f2f;
-  --color-hairline-soft: #1f1f1f;
-  --color-canvas: #000000;
-  --color-inverse-canvas: #ffffff;
-  --color-inverse-ink: #000000;
-  --color-on-inverse-soft: rgba(0, 0, 0, 0.12);
-  --color-link: #ffffff;
-  --color-info: #ffffff;
-  --color-info-bg: #171717;
-  --color-info-border: #ffffff;
-  --color-highlight-bg: #ffffff;
-  --color-highlight-text: #000000;
-  --color-selected-row: #151515;
-  --color-surface-soft: #111111;
+  --background: #0a0a0a;
+  --foreground: #f5f5f4;
+  --color-brand: #2a2754;
+  --color-brand-accent: #dceeb1;
+  --color-brand-wordmark: #b9a4f5;
+  --color-canvas: #0a0a0a;
+  --color-panel: #0a0a0a;
+  --color-surface-soft: #141414;
   --color-surface-card: #171717;
   --color-surface-strong: #242424;
-  --color-surface-dark: #ffffff;
-  --color-surface-dark-elevated: #f7f7f5;
-  --color-surface-dark-soft: #e6e6e6;
-  --color-panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  --color-block-lime: #b8d978;
-  --color-block-lilac: #9d82df;
-  --color-block-cream: #d9c898;
-  --color-block-pink: #d6a7ac;
-  --color-block-mint: #93cda0;
-  --color-block-coral: #dfa98f;
-  --color-block-navy: #1f1d3d;
-  --color-accent-magenta: #ff3d8b;
+  --color-selected-row: #161616;
+  --color-inverse-canvas: #f5f5f4;
+  --color-inverse-ink: #0a0a0a;
+  --color-hairline: #2a2a2a;
+  --color-hairline-soft: #1c1c1c;
+  --color-ink: #f5f5f4;
+  --color-body: #e2e2e0;
+  --color-muted: #a8a8a4;
+  --color-muted-soft: #7c7c78;
+  --color-primary: #f5f5f4;
+  --color-primary-active: #dcdcd9;
+  --color-primary-disabled: #3d3d3d;
+  --color-on-primary: #0a0a0a;
+  --color-info-bg: #171717;
+  --color-info-border: #f5f5f4;
   --color-semantic-success: #75df91;
-  --color-signature-cream: #d9c898;
-  --color-signature-peach: #dfa98f;
-  --color-review-canvas: #000000;
-  --color-review-canvas-panel: #111111;
-  --color-review-overlay-hand: #ff3d8b;
-  --color-review-overlay-ocr: #c5b0f4;
-  --color-review-overlay-symbol: #dceeb1;
   --color-risk-low-bg: #122b1b;
   --color-risk-low-text: #7ae09b;
   --color-risk-medium-bg: #33290a;
@@ -130,17 +110,18 @@
   --color-risk-high-text: #ffb16a;
   --color-risk-critical-bg: #3a1215;
   --color-risk-critical-text: #ff8a84;
-  --color-scrollbar-track: #000000;
   --color-scrollbar-thumb: #3a3a3a;
-  --color-scrollbar-thumb-hover: #ffffff;
+  --color-scrollbar-thumb-hover: #6a6a6a;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-serif: var(--font-brand-display);
   --font-sans: var(--font-brand-sans);
   --font-mono: var(--font-brand-mono);
+  /* Type scale: 2xs(11) xs(12) sm(14) base(16) lg(18) xl(20). */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
 }
 
 html {
@@ -159,12 +140,12 @@ body {
 }
 
 .brand-mark {
-  background: #1f1d3d;
-  color: #dceeb1;
+  background: var(--color-brand);
+  color: var(--color-brand-accent);
 }
 
 .brand-wordmark {
-  color: #7d5ccc;
+  color: var(--color-brand-wordmark);
 }
 
 .ocr-image-canvas {
@@ -223,23 +204,6 @@ body {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 16%, transparent);
   outline: none;
-}
-
-.history-record-card {
-  contain-intrinsic-size: 0 172px;
-  content-visibility: auto;
-}
-
-[class*="bg-[var(--color-primary)]"][class*="text-white"] {
-  color: var(--color-on-primary);
-}
-
-[class*="bg-[var(--color-primary)]"] {
-  border-radius: var(--radius-control);
-}
-
-:root[data-theme="dark"] .bg-white {
-  background-color: var(--color-panel);
 }
 
 :root[data-theme="dark"] input,
@@ -356,4 +320,48 @@ a {
   border-radius: 3px;
   margin-left: 2px;
   padding: 0 2px;
+}
+
+/* Printable report: the paper keeps light tokens in dark mode, and print
+   drops the toolbar and page chrome so the PDF is just the document. */
+.report-paper {
+  color-scheme: light;
+}
+
+@media print {
+  @page {
+    margin: 14mm 12mm;
+    size: A4;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html,
+  body,
+  .report-page {
+    background: #ffffff !important;
+  }
+
+  .report-toolbar {
+    display: none !important;
+  }
+
+  .report-page > div {
+    padding: 0 !important;
+  }
+
+  .report-paper {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .report-avoid-break {
+    break-inside: avoid;
+  }
 }

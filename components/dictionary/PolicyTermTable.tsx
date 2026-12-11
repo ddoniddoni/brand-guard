@@ -1,591 +1,233 @@
 "use client";
 
-import { BookOpen, Check, CirclePlus, Pencil, Search, X } from "lucide-react";
+import { Pencil } from "lucide-react";
 import type { ReactNode } from "react";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { AdaptiveSelect } from "@/components/ui/AdaptiveSelect";
-import { MetricCard } from "@/components/ui/MetricCard";
 import { SeverityBadge } from "@/components/ui/SeverityBadge";
 import {
   getMatchTypeLabel,
   getPolicyCategoryLabel,
   getPolicyTermTypeLabel,
+  getSeverityLabel,
 } from "@/features/policy/labels";
-import {
-  getDefaultPolicyTerms,
-  getStoredPolicyTerms,
-  savePolicyTerms,
-  subscribeToPolicyTerms,
-} from "@/features/policy/local-policy-store";
-import type {
-  MatchType,
-  PolicyCategory,
-  PolicyTerm,
-  PolicyTermType,
-  Severity,
-} from "@/features/policy/types";
+import type { PolicyTerm } from "@/features/policy/types";
 import { cx } from "@/lib/utils";
 
-const categoryOptions: PolicyCategory[] = [
-  "guarantee_claim",
-  "exaggerated_claim",
-  "comparative_rank",
-  "sensitive_industry",
-  "brand_tone_mismatch",
-  "legal_review_required",
-  "event_condition_missing",
-  "community_slang",
-  "custom_forbidden_term",
-];
-
-const severityOptions: Severity[] = ["critical", "high", "medium", "low"];
-const matchTypeOptions: MatchType[] = [
-  "contains",
-  "exact",
-  "normalized",
-  "regex",
-];
-
-type DraftPolicyTerm = {
-  category: PolicyCategory;
-  matchType: MatchType;
-  reason: string;
-  replacementSuggestion: string;
-  severity: Severity;
-  term: string;
-  type: PolicyTermType;
-};
-
-const emptyDraft: DraftPolicyTerm = {
-  category: "custom_forbidden_term",
-  matchType: "contains",
-  reason: "",
-  replacementSuggestion: "",
-  severity: "medium",
-  term: "",
-  type: "forbidden",
-};
-
-function commitTerms(nextTerms: PolicyTerm[]) {
-  savePolicyTerms(nextTerms);
-}
-
-export function PolicyTermTable() {
-  const terms = useSyncExternalStore(
-    subscribeToPolicyTerms,
-    getStoredPolicyTerms,
-    getDefaultPolicyTerms,
-  );
-  const [query, setQuery] = useState("");
-  const [isAdding, setIsAdding] = useState(false);
-  const [editingTermId, setEditingTermId] = useState("");
-  const [draft, setDraft] = useState<DraftPolicyTerm>(emptyDraft);
-  const [formError, setFormError] = useState("");
-
-  const filteredTerms = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase("ko-KR");
-
-    if (!normalizedQuery) {
-      return terms;
-    }
-
-    return terms.filter((term) =>
-      [term.term, term.reason, term.replacementSuggestion ?? ""]
-        .join(" ")
-        .toLocaleLowerCase("ko-KR")
-        .includes(normalizedQuery),
-    );
-  }, [query, terms]);
-  const enabledTerms = terms.filter((term) => term.enabled);
-  const forbiddenTermCount = enabledTerms.filter(
-    (term) => term.type === "forbidden",
-  ).length;
-  const cautionTermCount = enabledTerms.filter(
-    (term) => term.type === "caution",
-  ).length;
-
-  const resetForm = () => {
-    setDraft(emptyDraft);
-    setEditingTermId("");
-    setFormError("");
-    setIsAdding(false);
-  };
-
-  const handleSubmitPolicy = () => {
-    const term = draft.term.trim();
-    const reason = draft.reason.trim();
-
-    if (!term) {
-      setFormError("표현을 입력하세요.");
-      return;
-    }
-
-    if (!reason) {
-      setFormError("검출 사유를 입력하세요.");
-      return;
-    }
-
-    if (draft.matchType === "regex") {
-      try {
-        new RegExp(term);
-      } catch {
-        setFormError("유효한 정규식을 입력하세요.");
-        return;
-      }
-    }
-
-    const timestamp = new Date().toISOString();
-
-    if (editingTermId) {
-      commitTerms(
-        terms.map((currentTerm) =>
-          currentTerm.id === editingTermId
-            ? {
-                ...currentTerm,
-                category: draft.category,
-                matchType: draft.matchType,
-                reason,
-                replacementSuggestion:
-                  draft.replacementSuggestion.trim() || undefined,
-                severity: draft.severity,
-                term,
-                type: draft.type,
-                updatedAt: timestamp,
-              }
-            : currentTerm,
-        ),
-      );
-      resetForm();
-      return;
-    }
-
-    const nextTerm: PolicyTerm = {
-      brandId: "brand-northstar",
-      category: draft.category,
-      createdAt: timestamp,
-      enabled: true,
-      id: `term-local-${Date.now().toString(36)}`,
-      matchType: draft.matchType,
-      reason,
-      replacementSuggestion: draft.replacementSuggestion.trim() || undefined,
-      severity: draft.severity,
-      term,
-      type: draft.type,
-      updatedAt: timestamp,
-    };
-
-    commitTerms([nextTerm, ...terms]);
-    resetForm();
-  };
-
-  const handleEditPolicy = (term: PolicyTerm) => {
-    setDraft({
-      category: term.category,
-      matchType: term.matchType,
-      reason: term.reason,
-      replacementSuggestion: term.replacementSuggestion ?? "",
-      severity: term.severity,
-      term: term.term,
-      type: term.type,
-    });
-    setEditingTermId(term.id);
-    setFormError("");
-    setIsAdding(false);
-    window.requestAnimationFrame(() => {
-      document
-        .getElementById("policy-term-form")
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-  };
-
-  return (
-    <div className="grid gap-6">
-      <section className="grid gap-4 md:grid-cols-3">
-        <MetricCard
-          description="현재 검수에 적용되는 활성 정책"
-          icon={BookOpen}
-          title="활성 정책"
-          value={`${enabledTerms.length}`}
-        />
-        <MetricCard
-          description="사용을 제한하는 표현"
-          icon={BookOpen}
-          title="금지어"
-          value={`${forbiddenTermCount}`}
-        />
-        <MetricCard
-          description="맥락 검토가 필요한 표현"
-          icon={BookOpen}
-          title="주의어"
-          value={`${cautionTermCount}`}
-        />
-      </section>
-
-      <section className="app-panel p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-[var(--color-muted)]">
-              기본 브랜드 정책 세트
-            </p>
-            <h2 className="mt-2 text-2xl font-normal">금지어·주의어</h2>
-          </div>
-          <button
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-on-primary)] hover:bg-[var(--color-primary-active)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]"
-            onClick={() => {
-              const shouldOpen = !isAdding || Boolean(editingTermId);
-              setIsAdding(shouldOpen);
-              setEditingTermId("");
-              setDraft(emptyDraft);
-              setFormError("");
-            }}
-            type="button"
-          >
-            <CirclePlus aria-hidden="true" size={16} strokeWidth={1.8} />
-            정책 추가
-          </button>
-        </div>
-
-        {isAdding || editingTermId ? (
-          <PolicyTermForm
-            draft={draft}
-            error={formError}
-            mode={editingTermId ? "edit" : "add"}
-            onCancel={resetForm}
-            onChange={setDraft}
-            onSubmit={handleSubmitPolicy}
-          />
-        ) : null}
-
-        <label className="mt-5 block">
-          <span className="text-sm font-medium">정책 검색</span>
-          <span className="relative mt-2 block">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)]"
-              size={16}
-              strokeWidth={1.8}
-            />
-            <input
-              className="app-input h-11 w-full pl-10 pr-3 text-sm"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="표현, 사유, 대체 표현 검색"
-              type="search"
-              value={query}
-            />
-          </span>
-        </label>
-      </section>
-
-      <section className="overflow-hidden rounded-xl border border-[var(--color-hairline)] bg-[var(--color-panel)]">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] table-fixed border-collapse text-left text-sm">
-            <colgroup>
-              <col className="w-[240px]" />
-              <col className="w-[78px]" />
-              <col className="w-[158px]" />
-              <col className="w-[92px]" />
-              <col className="w-[92px]" />
-              <col className="w-[216px]" />
-              <col className="w-[82px]" />
-              <col className="w-[88px]" />
-            </colgroup>
-            <thead className="bg-[var(--color-surface-soft)] text-[var(--color-muted)]">
-              <tr>
-                <TableHead>표현</TableHead>
-                <TableHead>유형</TableHead>
-                <TableHead>카테고리</TableHead>
-                <TableHead>심각도</TableHead>
-                <TableHead>매칭</TableHead>
-                <TableHead>대체 표현</TableHead>
-                <TableHead>상태</TableHead>
-                <TableHead>관리</TableHead>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredTerms.map((term) => (
-                <PolicyTermRow
-                  key={term.id}
-                  onEdit={handleEditPolicy}
-                  onToggle={(nextTerm) => {
-                    commitTerms(
-                      terms.map((currentTerm) =>
-                        currentTerm.id === nextTerm.id ? nextTerm : currentTerm,
-                      ),
-                    );
-                  }}
-                  term={term}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {filteredTerms.length === 0 ? (
-          <p className="border-t border-[var(--color-hairline)] p-6 text-sm text-[var(--color-muted)]">
-            검색 조건에 맞는 정책이 없습니다.
-          </p>
-        ) : null}
-      </section>
-    </div>
-  );
-}
-
-function PolicyTermForm({
-  draft,
-  error,
-  mode,
-  onCancel,
-  onChange,
-  onSubmit,
+/**
+ * Dictionary table. Columns collapse as space shrinks: on mobile only the
+ * term (with an inline summary), the switch and edit remain; while the edit
+ * panel is open (`compact`) secondary columns wait for wide screens.
+ */
+export function PolicyTermTable({
+  compact,
+  onEdit,
+  onToggle,
+  selectedTermId,
+  terms,
 }: {
-  draft: DraftPolicyTerm;
-  error: string;
-  mode: "add" | "edit";
-  onCancel: () => void;
-  onChange: (draft: DraftPolicyTerm) => void;
-  onSubmit: () => void;
+  compact: boolean;
+  onEdit: (term: PolicyTerm) => void;
+  onToggle: (term: PolicyTerm) => void;
+  selectedTermId: string;
+  terms: PolicyTerm[];
 }) {
-  return (
-    <div
-      className="mt-5 rounded-xl border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-4"
-      id="policy-term-form"
-    >
-      <p className="mb-3 text-sm font-semibold">
-        {mode === "edit" ? "정책 수정" : "새 정책 추가"}
-      </p>
-      <div className="grid gap-3 lg:grid-cols-[minmax(180px,1fr)_120px_180px_130px_130px]">
-        <label className="block min-w-0">
-          <span className="text-xs font-medium text-[var(--color-muted)]">
-            표현
-          </span>
-          <input
-            className="app-input mt-1 h-10 w-full px-3 text-sm"
-            onChange={(event) =>
-              onChange({ ...draft, term: event.target.value })
-            }
-            placeholder="예: 무료 보장"
-            value={draft.term}
-          />
-        </label>
-        <FormSelect
-          label="유형"
-          onValueChange={(value) =>
-            onChange({ ...draft, type: value as PolicyTermType })
-          }
-          options={[
-            { label: "금지어", value: "forbidden" },
-            { label: "주의어", value: "caution" },
-          ]}
-          value={draft.type}
-        />
-        <FormSelect
-          label="카테고리"
-          onValueChange={(value) =>
-            onChange({ ...draft, category: value as PolicyCategory })
-          }
-          options={categoryOptions.map((category) => ({
-            label: getPolicyCategoryLabel(category),
-            value: category,
-          }))}
-          value={draft.category}
-        />
-        <FormSelect
-          label="심각도"
-          onValueChange={(value) =>
-            onChange({ ...draft, severity: value as Severity })
-          }
-          options={severityOptions.map((severity) => ({
-            label:
-              severity === "critical"
-                ? "긴급"
-                : severity === "high"
-                  ? "높음"
-                  : severity === "medium"
-                    ? "보통"
-                    : "낮음",
-            value: severity,
-          }))}
-          value={draft.severity}
-        />
-        <FormSelect
-          label="매칭"
-          onValueChange={(value) =>
-            onChange({ ...draft, matchType: value as MatchType })
-          }
-          options={matchTypeOptions.map((matchType) => ({
-            label: getMatchTypeLabel(matchType),
-            value: matchType,
-          }))}
-          value={draft.matchType}
-        />
-      </div>
+  const secondary = compact ? "hidden 2xl:table-cell" : "hidden xl:table-cell";
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(220px,360px)]">
-        <label className="block min-w-0">
-          <span className="text-xs font-medium text-[var(--color-muted)]">
-            검출 사유
-          </span>
-          <input
-            className="app-input mt-1 h-10 w-full px-3 text-sm"
-            onChange={(event) =>
-              onChange({ ...draft, reason: event.target.value })
-            }
-            placeholder="정책상 검토가 필요한 이유"
-            value={draft.reason}
-          />
-        </label>
-        <label className="block min-w-0">
-          <span className="text-xs font-medium text-[var(--color-muted)]">
+  return (
+    <table className="w-full table-fixed border-collapse text-left text-sm">
+      <thead className="sticky top-0 z-10 bg-[var(--color-canvas)] text-xs text-[var(--color-muted)] lg:top-[var(--app-header-h)]">
+        <tr className="border-b border-[var(--color-hairline)]">
+          <TableHead>표현</TableHead>
+          <TableHead className="hidden w-[92px] md:table-cell">유형</TableHead>
+          <TableHead className="hidden w-[84px] md:table-cell">심각도</TableHead>
+          <TableHead className={cx("w-[168px]", secondary)}>카테고리</TableHead>
+          <TableHead className={cx("w-[104px]", secondary)}>매칭</TableHead>
+          <TableHead
+            className={cx("w-[23%]", compact ? "hidden" : "hidden lg:table-cell")}
+          >
             대체 표현
-          </span>
-          <input
-            className="app-input mt-1 h-10 w-full px-3 text-sm"
-            onChange={(event) =>
-              onChange({ ...draft, replacementSuggestion: event.target.value })
-            }
-            placeholder="예: 조건 충족 시 제공"
-            value={draft.replacementSuggestion}
+          </TableHead>
+          <TableHead className="w-[64px]">사용</TableHead>
+          <TableHead className="w-[56px] sm:w-[72px] lg:w-[80px]">
+            <span className="sr-only">수정</span>
+          </TableHead>
+        </tr>
+      </thead>
+      <tbody>
+        {terms.map((term) => (
+          <PolicyTermRow
+            compact={compact}
+            isSelected={term.id === selectedTermId}
+            key={term.id}
+            onEdit={onEdit}
+            onToggle={onToggle}
+            secondary={secondary}
+            term={term}
           />
-        </label>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="min-h-5 text-sm text-[var(--color-risk-high-text)]">
-          {error}
-        </p>
-        <div className="flex gap-2">
-          <button
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[var(--color-hairline)] px-4 text-sm font-medium hover:bg-[var(--color-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]"
-            onClick={onCancel}
-            type="button"
-          >
-            <X aria-hidden="true" size={15} strokeWidth={1.8} />
-            취소
-          </button>
-          <button
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-on-primary)] hover:bg-[var(--color-primary-active)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]"
-            onClick={onSubmit}
-            type="button"
-          >
-            <Check aria-hidden="true" size={15} strokeWidth={1.8} />
-            {mode === "edit" ? "수정 저장" : "추가"}
-          </button>
-        </div>
-      </div>
-    </div>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
-function FormSelect({
-  label,
-  onValueChange,
-  options,
-  value,
+function TableHead({
+  children,
+  className,
 }: {
-  label: string;
-  onValueChange: (value: string) => void;
-  options: Array<{ label: string; value: string }>;
-  value: string;
+  children: ReactNode;
+  className?: string;
 }) {
   return (
-    <label className="block min-w-0">
-      <span className="text-xs font-medium text-[var(--color-muted)]">
-        {label}
-      </span>
-      <AdaptiveSelect
-        className="mt-1"
-        label={label}
-        onValueChange={onValueChange}
-        options={options}
-        value={value}
-      />
-    </label>
-  );
-}
-
-function TableHead({ children }: { children: ReactNode }) {
-  return (
-    <th className="whitespace-nowrap px-4 py-3 font-medium first:px-5">
+    <th className={cx("whitespace-nowrap px-3 py-2.5 font-medium first:pl-4 sm:first:pl-6 lg:first:pl-8", className)}>
       {children}
     </th>
   );
 }
 
 function PolicyTermRow({
+  compact,
+  isSelected,
   onEdit,
   onToggle,
+  secondary,
   term,
 }: {
+  compact: boolean;
+  isSelected: boolean;
   onEdit: (term: PolicyTerm) => void;
   onToggle: (term: PolicyTerm) => void;
+  secondary: string;
   term: PolicyTerm;
 }) {
+  const muted = !term.enabled && "opacity-55";
+
   return (
-    <tr className="border-t border-[var(--color-hairline)] align-middle">
-      <td className="px-5 py-3">
-        <p className="truncate font-medium text-[var(--color-ink)]" title={term.term}>
-          {term.term}
+    <tr
+      aria-selected={isSelected}
+      className={cx(
+        "cursor-pointer border-b border-[var(--color-hairline-soft)] align-middle transition-colors",
+        isSelected
+          ? "bg-[var(--color-selected-row)] shadow-[inset_2px_0_0_var(--color-ink)]"
+          : "hover:bg-[var(--color-surface-soft)]",
+      )}
+      onClick={() => onEdit(term)}
+    >
+      <td className={cx("py-3 pl-4 pr-3 sm:pl-6 lg:pl-8", muted)}>
+        <p className="flex min-w-0 items-center gap-2">
+          <span
+            className={cx(
+              "truncate font-medium text-[var(--color-ink)]",
+              term.matchType === "regex" && "font-mono text-[13px]",
+            )}
+            title={term.term}
+          >
+            {term.term}
+          </span>
         </p>
-        <p
-          className="mt-1 truncate text-xs text-[var(--color-muted)]"
-          title={term.reason}
-        >
+        <p className="mt-0.5 truncate text-xs text-[var(--color-muted)]" title={term.reason}>
           {term.reason}
         </p>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-muted)] md:hidden">
+          <TypeLabel type={term.type} />
+          <span>· {getSeverityLabel(term.severity)}</span>
+          {term.replacementSuggestion ? (
+            <span className="truncate">→ {term.replacementSuggestion}</span>
+          ) : null}
+        </p>
       </td>
-      <td className="whitespace-nowrap px-4 py-3">
-        {getPolicyTermTypeLabel(term.type)}
+      <td className={cx("hidden whitespace-nowrap px-3 py-3 md:table-cell", muted)}>
+        <TypeLabel type={term.type} />
+      </td>
+      <td className={cx("hidden whitespace-nowrap px-3 py-3 md:table-cell", muted)}>
+        <SeverityBadge severity={term.severity} />
       </td>
       <td
-        className="truncate whitespace-nowrap px-4 py-3"
+        className={cx("truncate whitespace-nowrap px-3 py-3 text-[var(--color-body)]", secondary, muted)}
         title={getPolicyCategoryLabel(term.category)}
       >
         {getPolicyCategoryLabel(term.category)}
       </td>
-      <td className="whitespace-nowrap px-4 py-3">
-        <SeverityBadge severity={term.severity} />
-      </td>
-      <td className="whitespace-nowrap px-4 py-3">
+      <td className={cx("whitespace-nowrap px-3 py-3 text-[var(--color-body)]", secondary, muted)}>
         {getMatchTypeLabel(term.matchType)}
       </td>
       <td
-        className="truncate whitespace-nowrap px-4 py-3"
+        className={cx(
+          "truncate whitespace-nowrap px-3 py-3",
+          compact ? "hidden" : "hidden lg:table-cell",
+          term.replacementSuggestion ? "text-[var(--color-body)]" : "text-[var(--color-muted-soft)]",
+          muted,
+        )}
         title={term.replacementSuggestion ?? "대체 표현 없음"}
       >
-        {term.replacementSuggestion ?? "대체 표현 없음"}
+        {term.replacementSuggestion ?? "—"}
       </td>
-      <td className="whitespace-nowrap px-4 py-3">
-        <button
-          aria-pressed={term.enabled}
-          className={cx(
-            "inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]",
-            term.enabled
-              ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-              : "border-[var(--color-hairline)] hover:bg-[var(--color-surface-soft)]",
-          )}
-          onClick={() =>
-            onToggle({
-              ...term,
-              enabled: !term.enabled,
-              updatedAt: new Date().toISOString(),
-            })
+      <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
+        <Switch
+          checked={term.enabled}
+          label={`${term.term} 사용`}
+          onChange={(enabled) =>
+            onToggle({ ...term, enabled, updatedAt: new Date().toISOString() })
           }
-          type="button"
-        >
-          {term.enabled ? "활성" : "비활성"}
-        </button>
+        />
       </td>
-      <td className="whitespace-nowrap px-4 py-3">
+      <td className="py-3 pr-4 sm:pr-6 lg:pr-8" onClick={(event) => event.stopPropagation()}>
         <button
           aria-label={`${term.term} 수정`}
-          className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--color-hairline)] px-3 text-xs font-medium hover:bg-[var(--color-surface-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]"
+          className="inline-grid size-8 place-items-center rounded-full text-[var(--color-muted)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]"
           onClick={() => onEdit(term)}
           type="button"
         >
-          <Pencil aria-hidden="true" size={13} strokeWidth={1.8} />
-          수정
+          <Pencil aria-hidden="true" size={14} strokeWidth={1.8} />
         </button>
       </td>
     </tr>
+  );
+}
+
+function TypeLabel({ type }: { type: PolicyTerm["type"] }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[var(--color-body)]">
+      <span
+        aria-hidden="true"
+        className={cx(
+          "size-2 rounded-[2px]",
+          type === "forbidden"
+            ? "bg-[var(--color-ink)]"
+            : "border border-[var(--color-muted)]",
+        )}
+      />
+      {getPolicyTermTypeLabel(type)}
+    </span>
+  );
+}
+
+function Switch({
+  checked,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  label: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      aria-checked={checked}
+      aria-label={label}
+      className={cx(
+        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-canvas)]",
+        checked ? "bg-[var(--color-ink)]" : "bg-[var(--color-surface-strong)]",
+      )}
+      onClick={() => onChange(!checked)}
+      role="switch"
+      type="button"
+    >
+      <span
+        aria-hidden="true"
+        className={cx(
+          "inline-block size-4 rounded-full bg-[var(--color-canvas)] shadow-sm transition-transform",
+          checked ? "translate-x-[18px]" : "translate-x-0.5",
+        )}
+      />
+    </button>
   );
 }
