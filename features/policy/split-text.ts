@@ -20,8 +20,11 @@ export function splitTextIntoSegments({
       return;
     }
 
+    // Split only after sentence punctuation. Splitting after Korean endings
+    // such as "다" or "요" cut words like "바다" or "필요" mid-phrase and hid
+    // policy terms that crossed the cut.
     const sentences = line
-      .split(/(?<=[.!?。！？]|[다요죠음함됨임])\s+/)
+      .split(/(?<=[.!?。！？…])\s+/)
       .flatMap((sentence) => {
         const trimmedSentence = sentence.trim();
 

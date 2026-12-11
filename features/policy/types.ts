@@ -33,6 +33,8 @@ export type PolicyTerm = {
 };
 
 export type TextSegment = {
+  /** OCR recognition confidence (0-1) of the region this segment came from. */
+  confidence?: number;
   id: string;
   imageId?: string;
   lineNumber?: number;
@@ -52,6 +54,10 @@ export type PolicyFinding = {
   id: string;
   imageId?: string;
   lineNumber?: number;
+  /** End offset (exclusive) of the match inside `originalText`. */
+  matchEnd?: number;
+  /** Start offset of the match inside `originalText`. */
+  matchStart?: number;
   matchedTerm: string;
   originalText: string;
   policyTermId?: string;
@@ -59,6 +65,7 @@ export type PolicyFinding = {
   regionId?: string;
   replacementSuggestion?: string;
   reviewJobId: string;
+  segmentId?: string;
   sentenceIndex?: number;
   severity: Severity;
   source: FindingSource;
