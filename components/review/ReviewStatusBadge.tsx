@@ -13,7 +13,7 @@ export function ReviewStatusBadge({ status }: { status: ReviewStatus }) {
   return (
     <span
       className={cx(
-        "inline-flex min-h-7 items-center rounded-full px-3 text-xs font-medium",
+        "inline-flex min-h-7 items-center whitespace-nowrap rounded-full px-3 text-xs font-medium",
         className,
       )}
     >

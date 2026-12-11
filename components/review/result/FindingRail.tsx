@@ -1,5 +1,6 @@
 "use client";
 
+import { SeverityBar } from "@/components/ui/SeverityBar";
 import { FindingCard } from "@/components/review/result/FindingCard";
 import { getSeverityLabel } from "@/features/policy/labels";
 import type { PolicyFinding, Severity } from "@/features/policy/types";
@@ -82,7 +83,7 @@ export function FindingRail({
         </div>
 
         {totalCount > 0 ? (
-          <SeverityDistribution counts={severityCounts} total={totalCount} />
+          <SeverityBar counts={severityCounts} />
         ) : null}
 
         {totalCount > 0 ? (
@@ -164,40 +165,6 @@ export function FindingRail({
         </p>
       ) : null}
     </section>
-  );
-}
-
-function SeverityDistribution({
-  counts,
-  total,
-}: {
-  counts: Record<Severity, number>;
-  total: number;
-}) {
-  return (
-    <div className="grid gap-2">
-      <div
-        aria-hidden="true"
-        className="flex h-1.5 overflow-hidden rounded-full bg-[var(--color-surface-strong)]"
-      >
-        {severityOrder.map((severity) =>
-          counts[severity] > 0 ? (
-            <span
-              key={severity}
-              style={{
-                background: getSeverityColor(severity),
-                width: `${(counts[severity] / total) * 100}%`,
-              }}
-            />
-          ) : null,
-        )}
-      </div>
-      <p className="sr-only">
-        {severityOrder
-          .map((severity) => `${getSeverityLabel(severity)} ${counts[severity]}개`)
-          .join(", ")}
-      </p>
-    </div>
   );
 }
 

@@ -194,7 +194,7 @@ export function DecisionChip({ decision }: { decision: FindingDecisionValue }) {
   );
 }
 
-function ContextQuote({ finding }: { finding: PolicyFinding }) {
+export function ContextQuote({ finding }: { finding: PolicyFinding }) {
   const range = getHighlightRange(finding);
   const text = finding.originalText;
 

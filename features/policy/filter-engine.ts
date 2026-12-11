@@ -75,7 +75,10 @@ export function runPolicyFilter(input: PolicyFilterInput): PolicyFilterResult {
   return { findings };
 }
 
-export function findTermMatches(text: string, term: PolicyTerm): MatchRange[] {
+export function findTermMatches(
+  text: string,
+  term: Pick<PolicyTerm, "matchType" | "term">,
+): MatchRange[] {
   if (term.matchType === "regex") {
     return findRegexMatches(text, term.term);
   }

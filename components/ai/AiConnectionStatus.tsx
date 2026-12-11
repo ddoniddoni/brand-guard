@@ -1,35 +1,52 @@
-import {
-  KeyRound,
-  Server,
-  ShieldCheck,
-  Sparkles,
-  TriangleAlert,
-} from "lucide-react";
-import { MetricCard } from "@/components/ui/MetricCard";
-import type { VisionConnection } from "@/features/vision-ai/types";
+import { Check, KeyRound, Minus, ServerCog, ShieldCheck } from "lucide-react";
+import type { ReactNode } from "react";
+import type { VisionConnection, VisionProviderId } from "@/features/vision-ai/types";
+import { cx } from "@/lib/utils";
 
 const connectionCopy = {
   configured: {
-    heading: "서버 연결 준비됨",
-    metric: "구성됨",
-    status: "AI 이미지 분석 server provider가 준비되었습니다",
+    status: "AI 이미지 분석 서버 연결 준비됨",
+    tone: "var(--color-risk-low-text)",
   },
   connection_failed: {
-    heading: "서버 설정 확인 필요",
-    metric: "설정 필요",
-    status: "AI 이미지 분석 연결을 완료하지 못했습니다",
+    status: "AI 이미지 분석 서버 설정 확인 필요",
+    tone: "var(--color-risk-high-text)",
   },
   mock_mode: {
-    heading: "Mock provider로 동작 중",
-    metric: "Mock",
     status: "AI 이미지 분석 mock 모드",
+    tone: "var(--color-risk-medium-text)",
   },
   not_configured: {
-    heading: "OCR 기반 검수는 계속 사용할 수 있습니다",
-    metric: "미연결",
     status: "AI 이미지 분석 미연결",
+    tone: "var(--color-muted-soft)",
   },
 } as const;
+
+const providerRows: Array<{
+  description: string;
+  env: string;
+  id: VisionProviderId;
+  name: string;
+}> = [
+  {
+    description: "기본값입니다. 시각 분석 없이 빈 결과를 돌려주며 검수 흐름은 그대로 동작합니다.",
+    env: "VISION_AI_MODE 미설정",
+    id: "disabledVisionProvider",
+    name: "Disabled",
+  },
+  {
+    description: "고정된 예시 결과로 화면과 흐름을 확인합니다. 외부 호출이나 API Key를 쓰지 않습니다.",
+    env: "VISION_AI_MODE=mock",
+    id: "mockVisionProvider",
+    name: "Mock",
+  },
+  {
+    description: "서버에서만 외부 비전 모델을 호출하는 자리입니다. 실제 endpoint 연결은 확장 과제입니다.",
+    env: "VISION_AI_MODE=server · VISION_AI_API_KEY",
+    id: "serverVisionProvider",
+    name: "Server",
+  },
+];
 
 export function AiConnectionStatus({
   connection,
@@ -37,68 +54,186 @@ export function AiConnectionStatus({
   connection: VisionConnection;
 }) {
   const copy = connectionCopy[connection.state];
-  const StatusIcon =
-    connection.state === "connection_failed" ? TriangleAlert : ShieldCheck;
+  const isVisionAvailable =
+    connection.state === "configured" || connection.state === "mock_mode";
   const keyStatus =
     connection.state === "configured"
       ? "서버 환경 변수에 설정됨"
       : "클라이언트에 저장하지 않음";
 
   return (
-    <div className="mx-auto grid w-full max-w-[1200px] gap-6 px-5 py-6 sm:px-6 lg:px-8">
-      <section className="grid gap-4 md:grid-cols-3">
-        <MetricCard
-          description="텍스트 정책 매칭과 OCR 검수는 모든 상태에서 사용 가능"
-          icon={StatusIcon}
-          title="연결 상태"
-          value={copy.metric}
-        />
-        <MetricCard
-          description="실제 외부 API 호출은 서버 provider에서만 처리"
-          icon={Server}
-          title="Provider"
-          value={connection.provider.replace("Provider", "")}
-        />
-        <MetricCard
-          description="API Key 값은 브라우저와 localStorage에 전달하지 않음"
-          icon={KeyRound}
-          title="보안 원칙"
-          value="Server only"
-        />
-      </section>
-
-      <section className="app-panel p-6">
-        <p className="flex items-center gap-2 text-sm font-medium text-[var(--color-muted)]">
-          <Sparkles aria-hidden="true" size={16} strokeWidth={1.8} />
-          {copy.status}
-        </p>
-        <h2 className="mt-2 text-2xl font-normal">{copy.heading}</h2>
-        <p className="mt-4 max-w-3xl text-sm leading-6 text-[var(--color-body)]">
+    <div className="mx-auto grid w-full max-w-[960px] gap-10 px-4 py-8 sm:px-6 lg:px-8">
+      <section aria-labelledby="ai-status-heading">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="size-2.5 rounded-full"
+            style={{ backgroundColor: copy.tone }}
+          />
+          <h2 className="text-base font-semibold" id="ai-status-heading">
+            {copy.status}
+          </h2>
+        </div>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--color-body)]">
           {connection.detail}
         </p>
-        <p className="mt-3 max-w-3xl text-xs leading-5 text-[var(--color-muted)]">
-          AI 이미지 분석 결과는 자동 확정 판정이 아니며, 실제 캠페인 맥락에
-          따라 담당자 검토가 필요합니다.
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-[var(--color-muted)]">
+          AI 이미지 분석 결과는 자동 확정 판정이 아니며, 실제 캠페인 맥락에 따라
+          담당자 검토가 필요합니다.
         </p>
-        <div className="mt-6 grid gap-3 md:grid-cols-2">
-          <label className="block">
-            <span className="text-sm font-medium">Provider</span>
-            <input
-              className="app-input mt-2 h-11 w-full px-3 text-sm"
-              disabled
-              value={connection.provider}
-            />
-          </label>
-          <label className="block">
-            <span className="text-sm font-medium">API Key</span>
-            <input
-              className="app-input mt-2 h-11 w-full px-3 text-sm"
-              disabled
-              value={keyStatus}
-            />
-          </label>
-        </div>
+
+        <ul className="mt-6 grid gap-px overflow-hidden rounded-[var(--radius-panel)] border border-[var(--color-hairline)] bg-[var(--color-hairline)] sm:grid-cols-3">
+          <Capability available label="대본·문구 정책 매칭" note="정책 사전 기준" />
+          <Capability available label="이미지 OCR 문구 검사" note="Tesseract.js · 브라우저" />
+          <Capability
+            available={isVisionAvailable}
+            label="시각 요소·장면 검토"
+            note={isVisionAvailable ? "provider 사용" : "API Key 연결 시"}
+          />
+        </ul>
       </section>
+
+      <Section
+        description="서버 환경 변수로 provider를 고릅니다. 화면에서 키를 입력받지 않습니다."
+        title="Provider"
+      >
+        <ul className="divide-y divide-[var(--color-hairline)] rounded-[var(--radius-panel)] border border-[var(--color-hairline)]">
+          {providerRows.map((row) => {
+            const isActive = row.id === connection.provider;
+
+            return (
+              <li
+                aria-current={isActive ? "true" : undefined}
+                className={cx(
+                  "grid gap-2 px-4 py-3.5 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-center sm:gap-4",
+                  isActive && "bg-[var(--color-surface-soft)]",
+                )}
+                key={row.id}
+              >
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  <ServerCog aria-hidden="true" className="text-[var(--color-muted)]" size={15} strokeWidth={1.8} />
+                  {row.name}
+                </p>
+                <div className="min-w-0">
+                  <p className="text-sm leading-6 text-[var(--color-body)]">{row.description}</p>
+                  <code className="mt-1 inline-block rounded bg-[var(--color-surface-strong)] px-1.5 py-0.5 font-mono text-2xs text-[var(--color-muted)]">
+                    {row.env}
+                  </code>
+                </div>
+                {isActive ? (
+                  <span className="inline-flex w-fit items-center gap-1 rounded-full bg-[var(--color-ink)] px-2.5 py-1 text-2xs font-medium text-[var(--color-canvas)]">
+                    <Check aria-hidden="true" size={12} strokeWidth={2.2} />
+                    사용 중
+                  </span>
+                ) : (
+                  <span />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <ReadOnlyField id="ai-provider" label="Provider" value={connection.provider} />
+          <ReadOnlyField id="ai-key" label="API Key" value={keyStatus} />
+        </div>
+      </Section>
+
+      <Section title="보안 원칙">
+        <ul className="grid gap-3 text-sm leading-6 text-[var(--color-body)]">
+          <Principle icon={<KeyRound size={15} strokeWidth={1.8} />}>
+            API Key는 서버 환경 변수로만 읽습니다. 브라우저 번들, 공개 환경 변수,
+            localStorage, mock 데이터에 넣지 않습니다.
+          </Principle>
+          <Principle icon={<ServerCog size={15} strokeWidth={1.8} />}>
+            외부 비전 모델 호출은 서버 provider에서만 일어납니다. 클라이언트는
+            연결 상태만 전달받습니다.
+          </Principle>
+          <Principle icon={<ShieldCheck size={15} strokeWidth={1.8} />}>
+            업로드한 이미지는 내부 자료로 취급해 이 브라우저(IndexedDB)에만
+            보관하고 공개 URL로 노출하지 않습니다.
+          </Principle>
+        </ul>
+      </Section>
+    </div>
+  );
+}
+
+function Section({
+  children,
+  description,
+  title,
+}: {
+  children: ReactNode;
+  description?: string;
+  title: string;
+}) {
+  return (
+    <section className="border-t border-[var(--color-hairline)] pt-8">
+      <h2 className="text-base font-semibold">{title}</h2>
+      {description ? (
+        <p className="mt-1 text-xs text-[var(--color-muted)]">{description}</p>
+      ) : null}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+function Capability({
+  available,
+  label,
+  note,
+}: {
+  available: boolean;
+  label: string;
+  note: string;
+}) {
+  return (
+    <li className="flex items-start gap-3 bg-[var(--color-canvas)] px-4 py-3.5">
+      <span
+        aria-hidden="true"
+        className={cx(
+          "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full",
+          available
+            ? "bg-[var(--color-risk-low-bg)] text-[var(--color-risk-low-text)]"
+            : "bg-[var(--color-surface-strong)] text-[var(--color-muted)]",
+        )}
+      >
+        {available ? <Check size={12} strokeWidth={2.4} /> : <Minus size={12} strokeWidth={2.4} />}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-xs text-[var(--color-muted)]">
+          {available ? "사용 가능" : "미사용"} · {note}
+        </span>
+      </span>
+    </li>
+  );
+}
+
+function Principle({ children, icon }: { children: ReactNode; icon: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span aria-hidden="true" className="mt-1 shrink-0 text-[var(--color-muted)]">
+        {icon}
+      </span>
+      <span>{children}</span>
+    </li>
+  );
+}
+
+function ReadOnlyField({ id, label, value }: { id: string; label: string; value: string }) {
+  return (
+    <div>
+      <label className="text-xs font-medium" htmlFor={id}>
+        {label}
+      </label>
+      <input
+        className="app-input mt-1.5 h-10 w-full px-3 font-mono text-xs text-[var(--color-muted)]"
+        id={id}
+        readOnly
+        value={value}
+      />
     </div>
   );
 }

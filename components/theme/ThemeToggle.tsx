@@ -9,7 +9,7 @@ type ThemeMode = "dark" | "light";
 const themeStorageKey = "brandguard.theme";
 const themeChangeEvent = "brandguard-theme-change";
 
-export function ThemeToggle({ compact = false }: { compact?: boolean }) {
+export function ThemeToggle() {
   const theme = useSyncExternalStore(
     subscribeTheme,
     getThemeSnapshot,
@@ -18,45 +18,33 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const isDark = theme === "dark";
 
   return (
-    <section
-      aria-label="화면 테마"
-      className={cx(
-        "inline-flex items-center gap-3",
-        compact ? "shrink-0" : "w-full justify-start",
-      )}
+    <div
+      aria-label="화면 테마 선택"
+      className="inline-flex shrink-0 items-center rounded-full border border-[var(--color-hairline)] p-0.5"
+      role="group"
     >
-      <div
-        aria-label="화면 테마 선택"
-        className="inline-flex items-center rounded-xl border border-[var(--color-hairline)] bg-[var(--color-surface-soft)] p-1 shadow-sm"
-        role="group"
-      >
-        <ThemeOption
-          compact={compact}
-          isActive={!isDark}
-          label="라이트 모드"
-          onClick={() => setTheme("light")}
-          theme="light"
-        />
-        <ThemeOption
-          compact={compact}
-          isActive={isDark}
-          label="다크 모드"
-          onClick={() => setTheme("dark")}
-          theme="dark"
-        />
-      </div>
-    </section>
+      <ThemeOption
+        isActive={!isDark}
+        label="라이트 모드"
+        onClick={() => setTheme("light")}
+        theme="light"
+      />
+      <ThemeOption
+        isActive={isDark}
+        label="다크 모드"
+        onClick={() => setTheme("dark")}
+        theme="dark"
+      />
+    </div>
   );
 }
 
 function ThemeOption({
-  compact,
   isActive,
   label,
   onClick,
   theme,
 }: {
-  compact: boolean;
   isActive: boolean;
   label: string;
   onClick: () => void;
@@ -69,19 +57,16 @@ function ThemeOption({
       aria-label={label}
       aria-pressed={isActive}
       className={cx(
-        "inline-flex h-8 items-center justify-center gap-2 rounded-lg px-2.5 text-xs font-medium transition-[background-color,color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]",
-        compact ? "w-8 px-0" : "min-w-20",
+        "inline-grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]",
         isActive
-          ? theme === "dark"
-            ? "bg-[#1f1d3d] text-white shadow-sm"
-            : "bg-white text-[#1f1d3d] shadow-sm"
+          ? "bg-[var(--color-surface-strong)] text-[var(--color-ink)]"
           : "text-[var(--color-muted)] hover:text-[var(--color-ink)]",
       )}
       onClick={onClick}
+      title={label}
       type="button"
     >
-      <Icon aria-hidden="true" size={15} strokeWidth={1.8} />
-      {compact ? null : <span>{theme === "light" ? "Light" : "Dark"}</span>}
+      <Icon aria-hidden="true" size={14} strokeWidth={1.9} />
     </button>
   );
 }
