@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ReviewReportDocument } from "@/components/review/report/ReviewReportDocument";
 
 export const metadata: Metadata = {
-  title: "검수 리포트 - BrandGuard",
+  title: "검수 리포트",
 };
 
 export default async function ReviewReportPage({
