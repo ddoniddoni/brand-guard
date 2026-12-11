@@ -228,3 +228,80 @@ test("user switches OCR images and keeps regions synchronized with findings", as
     page.getByRole("progressbar", { name: "판정 진행 1/2" }),
   ).toBeVisible();
 });
+
+test("reviewer corrects misread OCR text and the policy check reruns across lines", async ({
+  page,
+}) => {
+  const misreadWorkspace: ReviewWorkspace = {
+    ...reviewWorkspace,
+    findings: [],
+    ocrResults: [
+      {
+        ...reviewWorkspace.ocrResults[0],
+        fullText: "이번 주말 무료\n보잠 이벤트",
+        regions: [
+          {
+            confidence: 0.9,
+            height: 0.2,
+            id: "region-a",
+            imageId: "image-1",
+            lineNumber: 1,
+            text: "이번 주말 무료",
+            width: 0.6,
+            x: 0.1,
+            y: 0.2,
+          },
+          {
+            confidence: 0.58,
+            height: 0.2,
+            id: "region-b",
+            imageId: "image-1",
+            lineNumber: 2,
+            text: "보잠 이벤트",
+            width: 0.5,
+            x: 0.1,
+            y: 0.5,
+          },
+        ],
+      },
+    ],
+    reviewJob: {
+      ...reviewWorkspace.reviewJob,
+      id: "review-ocr-correction",
+      imageUrls: [pixelImage],
+      title: "OCR 교정 테스트",
+    },
+    segments: [],
+    severityCounts: { critical: 0, high: 0, low: 0, medium: 0 },
+    sourceCounts: { image_ocr: 0, pasted_text: 0, vision_ai: 0 },
+  };
+
+  await page.addInitScript((workspace) => {
+    window.localStorage.setItem(
+      "brandguard.review-workspaces.v1",
+      JSON.stringify({ reviews: [workspace], version: 1 }),
+    );
+  }, misreadWorkspace);
+
+  await page.goto("/reviews/review-ocr-correction");
+  await expect(page.getByText("정책과 일치한 표현이 없습니다")).toBeVisible();
+
+  await page.getByRole("button", { name: "2번째 영역 문구 교정" }).click();
+  await page.getByRole("textbox", { name: "OCR 문구 교정" }).fill("보장 이벤트");
+  await page.getByRole("button", { name: "교정 후 다시 검사" }).click();
+
+  // "무료" / "보장" sit on separate OCR lines; the phrase is still found.
+  const card = page
+    .getByTestId("finding-list")
+    .locator("[data-finding-card]")
+    .filter({ hasText: "무료 보장" });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("영역 1-2 (줄바꿈)");
+  await expect(page.getByText("교정됨")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "1번째 OCR 영역: 이번 주말 무료" }),
+  ).toHaveClass(/ocr-region-flagged/);
+  await expect(
+    page.getByRole("button", { name: "2번째 OCR 영역: 보장 이벤트" }),
+  ).toHaveClass(/ocr-region-flagged/);
+});

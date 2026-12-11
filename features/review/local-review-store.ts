@@ -1,13 +1,7 @@
 "use client";
 
-import { runPolicyFilter } from "@/features/policy/filter-engine";
 import { getStoredPolicyTerms } from "@/features/policy/local-policy-store";
-import type {
-  FindingSource,
-  PolicyFinding,
-  TextSegment,
-} from "@/features/policy/types";
-import { splitTextIntoSegments } from "@/features/policy/split-text";
+import { analyzeContent } from "@/features/review/analysis";
 import type { ReviewCreateInput } from "@/features/review/schema";
 import type {
   FindingDecisionValue,
@@ -251,6 +245,7 @@ export async function retryReviewWorkspace(
       ...analysis,
       decisions: {},
       report: undefined,
+      revision: undefined,
       reviewJob: {
         ...analyzingWorkspace.reviewJob,
         imageUrls: images.map((image) => image.dataUrl),
@@ -321,6 +316,7 @@ export async function saveReviewReport(reviewJobId: string, reviewerMemo: string
       pastedTextFindingCount: workspace.sourceCounts.pasted_text,
       reviewerMemo: reviewerMemo.trim(),
       reviewJobId,
+      revisionCount: Object.keys(workspace.revision?.replacements ?? {}).length,
       summary: createReportSummary(workspace.findings.length, decisionCounts),
       totalFindingCount: workspace.findings.length,
       visionFindingCount: workspace.sourceCounts.vision_ai,
@@ -352,28 +348,36 @@ export async function saveReviewReport(reviewJobId: string, reviewerMemo: string
   }
 }
 
-export function saveFindingDecision(
+/**
+ * Applies a pure update to a stored review and persists it. The same updater
+ * is applied to the in-memory workspace by the UI, so it must not depend on
+ * inline image data (stored workspaces have their image URLs stripped).
+ */
+export function updateStoredWorkspace(
   reviewJobId: string,
-  findingId: string,
-  decision: FindingDecisionValue | null,
+  update: (workspace: ReviewWorkspace) => ReviewWorkspace,
 ) {
   const reviews = getStoredReviewWorkspaces();
-  const nextReviews = reviews.map((workspace) => {
-    if (workspace.reviewJob.id !== reviewJobId) {
-      return workspace;
-    }
-
-    return {
-      ...workspace,
-      decisions: applyFindingDecision(workspace.decisions, findingId, decision),
-    };
-  });
+  const nextReviews = reviews.map((workspace) =>
+    workspace.reviewJob.id === reviewJobId ? update(workspace) : workspace,
+  );
 
   try {
     persistReviewWorkspaces(nextReviews);
   } catch (error) {
     throw toReviewStorageError(error);
   }
+}
+
+export function saveFindingDecision(
+  reviewJobId: string,
+  findingId: string,
+  decision: FindingDecisionValue | null,
+) {
+  updateStoredWorkspace(reviewJobId, (workspace) => ({
+    ...workspace,
+    decisions: applyFindingDecision(workspace.decisions, findingId, decision),
+  }));
 }
 
 function createReportSummary(
@@ -474,11 +478,6 @@ function analyzeReviewContent({
   reviewJobId: string;
   timestamp: string;
 }) {
-  const textSegments = splitTextIntoSegments({
-    reviewJobId,
-    source: "pasted_text",
-    text: input.originalText ?? "",
-  });
   const ocrResults = images.map((image, index) =>
     createOcrResult({
       image,
@@ -487,31 +486,15 @@ function analyzeReviewContent({
       timestamp,
     }),
   );
-  const ocrSegments = ocrResults.flatMap((result) =>
-    createOcrTextSegments({ result, reviewJobId }),
-  );
-  const segments = [...textSegments, ...ocrSegments];
-  const policyTerms = getStoredPolicyTerms();
-  const pastedTextFindings = runPolicyFilter({
-    policyTerms,
-    reviewJobId,
-    source: "pasted_text",
-    textSegments,
-  }).findings;
-  const ocrFindings = runPolicyFilter({
-    policyTerms,
-    reviewJobId,
-    source: "image_ocr",
-    textSegments: ocrSegments,
-  }).findings;
-  const findings = [...pastedTextFindings, ...ocrFindings];
 
   return {
-    findings,
+    ...analyzeContent({
+      ocrResults,
+      originalText: input.originalText ?? "",
+      policyTerms: getStoredPolicyTerms(),
+      reviewJobId,
+    }),
     ocrResults,
-    segments,
-    severityCounts: countBySeverity(findings),
-    sourceCounts: countBySource(findings),
   };
 }
 
@@ -614,65 +597,4 @@ function mapOcrRegions({
     x: region.x,
     y: region.y,
   }));
-}
-
-function createOcrTextSegments({
-  result,
-  reviewJobId,
-}: {
-  result: OcrResult;
-  reviewJobId: string;
-}) {
-  if (result.regions.length > 0) {
-    return result.regions.flatMap((region) =>
-      splitTextIntoSegments({
-        reviewJobId,
-        source: "image_ocr",
-        text: region.text,
-      }).map(
-        (segment): TextSegment => ({
-          ...segment,
-          confidence: region.confidence,
-          id: `${segment.id}-${result.imageId}-${region.id}`,
-          imageId: result.imageId,
-          lineNumber: region.lineNumber,
-          regionId: region.id,
-        }),
-      ),
-    );
-  }
-
-  const segments = splitTextIntoSegments({
-    reviewJobId,
-    source: "image_ocr",
-    text: result.fullText,
-  });
-
-  return segments.map((segment): TextSegment => ({
-    ...segment,
-    confidence: result.confidence,
-    imageId: result.imageId,
-  }));
-}
-
-function countBySeverity(findings: PolicyFinding[]) {
-  return {
-    critical: findings.filter((finding) => finding.severity === "critical").length,
-    high: findings.filter((finding) => finding.severity === "high").length,
-    low: findings.filter((finding) => finding.severity === "low").length,
-    medium: findings.filter((finding) => finding.severity === "medium").length,
-  };
-}
-
-function countBySource(findings: PolicyFinding[]) {
-  const initial: Record<FindingSource, number> = {
-    image_ocr: 0,
-    pasted_text: 0,
-    vision_ai: 0,
-  };
-
-  return findings.reduce((counts, finding) => {
-    counts[finding.source] += 1;
-    return counts;
-  }, initial);
 }

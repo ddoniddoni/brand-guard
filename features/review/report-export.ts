@@ -7,6 +7,7 @@ import {
   getReviewStatusLabel,
 } from "@/features/review/labels";
 import { countDecisions, getDecisionLabel } from "@/features/review/decisions";
+import { buildRevision } from "@/features/review/revision";
 import type { ReviewWorkspace } from "@/features/review/types";
 import { formatDate } from "@/lib/format";
 
@@ -52,6 +53,20 @@ export function createReviewReportMarkdown(workspace: ReviewWorkspace) {
         })
         .join("\n")
     : "정책 사전과 일치한 검토 후보가 없습니다.";
+  const revision = buildRevision(workspace);
+  const revisionChanges = revision.lines
+    .flatMap((line) =>
+      line.chunks.flatMap((chunk) =>
+        chunk.kind === "replaced"
+          ? [`- ${line.lineNumber}번째 줄: "${chunk.original}" → "${chunk.replacement}"`]
+          : [],
+      ),
+    )
+    .join("\n");
+  const revisionSection =
+    revision.appliedCount > 0
+      ? `\n## 수정본\n\n적용한 수정 ${revision.appliedCount}건\n\n${revisionChanges}\n\n\`\`\`text\n${revision.text}\n\`\`\`\n`
+      : "";
   const events = (workspace.events ?? []).length
     ? workspace.events
         .map(
@@ -82,7 +97,7 @@ ${report.reviewerMemo || "작성된 검수 메모가 없습니다."}
 ## 검토 후보
 
 ${findings}
-
+${revisionSection}
 ## 상태 변경 기록
 
 ${events}

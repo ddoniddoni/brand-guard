@@ -1,11 +1,12 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
+import { Minus, PencilLine, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
 import { memo, useMemo, useState } from "react";
 import { getSeverityLabel } from "@/features/policy/labels";
 import type { PolicyFinding } from "@/features/policy/types";
 import {
+  getFindingRegionIds,
   getHighestSeverity,
   getSeverityColor,
 } from "@/features/review/result-view";
@@ -17,6 +18,7 @@ const zoomLevels = [1, 1.5, 2, 3];
 export const OcrImageView = memo(function OcrImageView({
   findings,
   ocrResults,
+  onCorrectRegion,
   onSelectImage,
   onSelectRegion,
   selectedImageId,
@@ -24,6 +26,7 @@ export const OcrImageView = memo(function OcrImageView({
 }: {
   findings: PolicyFinding[];
   ocrResults: OcrResult[];
+  onCorrectRegion: (imageId: string, regionId: string, text: string) => void;
   onSelectImage: (imageId: string) => void;
   onSelectRegion: (imageId: string, regionId: string) => void;
   selectedImageId: string;
@@ -37,12 +40,9 @@ export const OcrImageView = memo(function OcrImageView({
     const grouped = new Map<string, PolicyFinding[]>();
 
     findings.forEach((finding) => {
-      if (finding.regionId) {
-        grouped.set(finding.regionId, [
-          ...(grouped.get(finding.regionId) ?? []),
-          finding,
-        ]);
-      }
+      getFindingRegionIds(finding).forEach((regionId) => {
+        grouped.set(regionId, [...(grouped.get(regionId) ?? []), finding]);
+      });
     });
 
     return grouped;
@@ -196,6 +196,9 @@ export const OcrImageView = memo(function OcrImageView({
       <RegionList
         findingsByRegion={findingsByRegion}
         fullText={ocrResult.fullText}
+        onCorrectRegion={(regionId, text) =>
+          onCorrectRegion(ocrResult.imageId, regionId, text)
+        }
         onSelectRegion={(regionId) =>
           onSelectRegion(ocrResult.imageId, regionId)
         }
@@ -266,6 +269,7 @@ function RegionBox({
 function RegionList({
   findingsByRegion,
   fullText,
+  onCorrectRegion,
   onSelectRegion,
   regions,
   selectedRegionId,
@@ -273,11 +277,14 @@ function RegionList({
 }: {
   findingsByRegion: Map<string, PolicyFinding[]>;
   fullText: string;
+  onCorrectRegion: (regionId: string, text: string) => void;
   onSelectRegion: (regionId: string) => void;
   regions: OcrTextRegion[];
   selectedRegionId: string;
   status: OcrResult["status"];
 }) {
+  const [editingRegionId, setEditingRegionId] = useState("");
+
   if (regions.length === 0) {
     return (
       <section className="grid gap-2">
@@ -299,12 +306,12 @@ function RegionList({
 
   return (
     <section className="grid gap-2">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <h3 className="text-xs font-medium text-[var(--color-muted)]">
           추출 문구
         </h3>
-        <span className="text-xs tabular-nums text-[var(--color-muted)]">
-          {regions.length}개 영역
+        <span className="text-xs text-[var(--color-muted)]">
+          잘못 인식된 문구는 교정하면 즉시 다시 검사합니다
         </span>
       </div>
       <ol className="divide-y divide-[var(--color-hairline)] overflow-hidden rounded-lg border border-[var(--color-hairline)]">
@@ -312,51 +319,172 @@ function RegionList({
           const severity = getHighestSeverity(
             findingsByRegion.get(region.id) ?? [],
           );
-          const isSelected = region.id === selectedRegionId;
 
           return (
             <li key={region.id}>
-              <button
-                aria-pressed={isSelected}
-                className={cx(
-                  "grid w-full grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2.5 text-left text-sm leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-info-border)]",
-                  isSelected
-                    ? "bg-[var(--color-selected-row)]"
-                    : "hover:bg-[var(--color-surface-soft)]",
-                )}
-                onClick={() => onSelectRegion(region.id)}
-                type="button"
-              >
-                <span className="font-mono text-xs tabular-nums text-[var(--color-muted)]">
-                  {index + 1}
-                </span>
-                <span className="flex min-w-0 items-center gap-2">
-                  {severity ? (
-                    <span
-                      aria-label={`${getSeverityLabel(severity)} 후보 포함`}
-                      className="size-2 shrink-0 rounded-full"
-                      role="img"
-                      style={{ background: getSeverityColor(severity) }}
-                    />
-                  ) : null}
-                  <span className="truncate">{region.text}</span>
-                </span>
-                <span
-                  className={cx(
-                    "text-xs tabular-nums",
-                    region.confidence < 0.7
-                      ? "text-[var(--color-risk-medium-text)]"
-                      : "text-[var(--color-muted)]",
-                  )}
-                >
-                  {Math.round(region.confidence * 100)}%
-                </span>
-              </button>
+              {editingRegionId === region.id ? (
+                <RegionCorrectionForm
+                  index={index}
+                  onCancel={() => setEditingRegionId("")}
+                  onSubmit={(text) => {
+                    onCorrectRegion(region.id, text);
+                    setEditingRegionId("");
+                  }}
+                  region={region}
+                />
+              ) : (
+                <RegionRow
+                  index={index}
+                  isSelected={region.id === selectedRegionId}
+                  onEdit={() => setEditingRegionId(region.id)}
+                  onSelect={() => onSelectRegion(region.id)}
+                  region={region}
+                  severity={severity}
+                />
+              )}
             </li>
           );
         })}
       </ol>
     </section>
+  );
+}
+
+function RegionRow({
+  index,
+  isSelected,
+  onEdit,
+  onSelect,
+  region,
+  severity,
+}: {
+  index: number;
+  isSelected: boolean;
+  onEdit: () => void;
+  onSelect: () => void;
+  region: OcrTextRegion;
+  severity: ReturnType<typeof getHighestSeverity>;
+}) {
+  return (
+    <div
+      className={cx(
+        "group grid grid-cols-[minmax(0,1fr)_auto] items-center transition-colors",
+        isSelected
+          ? "bg-[var(--color-selected-row)]"
+          : "hover:bg-[var(--color-surface-soft)]",
+      )}
+    >
+      <button
+        aria-pressed={isSelected}
+        className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2 py-2.5 pl-3 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-info-border)]"
+        onClick={onSelect}
+        type="button"
+      >
+        <span className="font-mono text-xs tabular-nums text-[var(--color-muted)]">
+          {index + 1}
+        </span>
+        <span className="flex min-w-0 items-center gap-2">
+          {severity ? (
+            <span
+              aria-label={`${getSeverityLabel(severity)} 후보 포함`}
+              className="size-2 shrink-0 rounded-full"
+              role="img"
+              style={{ background: getSeverityColor(severity) }}
+            />
+          ) : null}
+          <span className="truncate">{region.text}</span>
+          {region.correctedFrom !== undefined ? (
+            <span
+              className="shrink-0 rounded-full bg-[var(--color-surface-strong)] px-1.5 text-[11px] text-[var(--color-muted)]"
+              title={`OCR 인식 문구: ${region.correctedFrom}`}
+            >
+              교정됨
+            </span>
+          ) : null}
+        </span>
+        <span
+          className={cx(
+            "text-xs tabular-nums",
+            region.confidence < 0.7
+              ? "text-[var(--color-risk-medium-text)]"
+              : "text-[var(--color-muted)]",
+          )}
+        >
+          {Math.round(region.confidence * 100)}%
+        </span>
+      </button>
+      <button
+        aria-label={`${index + 1}번째 영역 문구 교정`}
+        className="mx-1.5 flex size-8 items-center justify-center rounded-full text-[var(--color-muted)] hover:bg-[var(--color-surface-strong)] hover:text-[var(--color-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-info-border)]"
+        onClick={onEdit}
+        title="문구 교정"
+        type="button"
+      >
+        <PencilLine aria-hidden="true" size={14} strokeWidth={1.8} />
+      </button>
+    </div>
+  );
+}
+
+function RegionCorrectionForm({
+  index,
+  onCancel,
+  onSubmit,
+  region,
+}: {
+  index: number;
+  onCancel: () => void;
+  onSubmit: (text: string) => void;
+  region: OcrTextRegion;
+}) {
+  const [draft, setDraft] = useState(region.text);
+
+  return (
+    <form
+      className="grid gap-2 bg-[var(--color-surface-soft)] px-3 py-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        if (draft.trim()) {
+          onSubmit(draft);
+        }
+      }}
+    >
+      <label className="grid gap-1.5">
+        <span className="text-xs text-[var(--color-muted)]">
+          {index + 1}번째 영역 · OCR 인식 문구:{" "}
+          {region.correctedFrom ?? region.text}
+        </span>
+        <input
+          aria-label="OCR 문구 교정"
+          autoFocus
+          className="app-input min-h-9 px-2.5 text-sm"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              onCancel();
+            }
+          }}
+          value={draft}
+        />
+      </label>
+      <div className="flex gap-1.5">
+        <button
+          className="inline-flex min-h-8 items-center rounded-full bg-[var(--color-primary)] px-3 text-xs font-medium text-[var(--color-on-primary)] disabled:opacity-50"
+          disabled={!draft.trim()}
+          type="submit"
+        >
+          교정 후 다시 검사
+        </button>
+        <button
+          className="inline-flex min-h-8 items-center rounded-full px-3 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+          onClick={onCancel}
+          type="button"
+        >
+          취소
+        </button>
+      </div>
+    </form>
   );
 }
 

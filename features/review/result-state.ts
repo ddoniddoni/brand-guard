@@ -1,13 +1,9 @@
 import type { PolicyFinding, Severity } from "@/features/policy/types";
-import { applyFindingDecision } from "@/features/review/decisions";
 import { sortFindingsByPosition } from "@/features/review/result-view";
-import type {
-  FindingDecisionValue,
-  ReviewWorkspace,
-} from "@/features/review/types";
+import type { ReviewWorkspace } from "@/features/review/types";
 
-export type EvidencePane = "pasted_text" | "image_ocr";
-export type SourceFilter = "all" | EvidencePane;
+export type EvidencePane = "pasted_text" | "image_ocr" | "revision";
+export type SourceFilter = "all" | "pasted_text" | "image_ocr";
 export type SeverityFilter = "all" | Severity;
 
 export type ReviewResultState = {
@@ -43,9 +39,8 @@ export type ReviewResultAction =
   | { type: "setSourceFilter"; value: SourceFilter }
   | { type: "toggleUndecidedOnly" }
   | {
-      type: "decide";
-      decision: FindingDecisionValue | null;
-      findingId: string;
+      type: "updateWorkspace";
+      update: (workspace: ReviewWorkspace) => ReviewWorkspace;
     }
   | { type: "retryProgress"; label: string }
   | { type: "retryStarted" }
@@ -94,7 +89,8 @@ export function reviewResultReducer(
 
       return {
         ...state,
-        activePane: "pasted_text",
+        activePane:
+          state.activePane === "revision" ? "revision" : "pasted_text",
         selectedFindingId: finding.id,
       };
     }
@@ -123,23 +119,14 @@ export function reviewResultReducer(
     case "toggleUndecidedOnly":
       return { ...state, showUndecidedOnly: !state.showUndecidedOnly };
 
-    case "decide":
-      if (!state.workspace) {
-        return state;
-      }
-
-      return {
-        ...state,
-        savedNotice: false,
-        workspace: {
-          ...state.workspace,
-          decisions: applyFindingDecision(
-            state.workspace.decisions,
-            action.findingId,
-            action.decision,
-          ),
-        },
-      };
+    case "updateWorkspace":
+      return state.workspace
+        ? {
+            ...state,
+            savedNotice: false,
+            workspace: action.update(state.workspace),
+          }
+        : state;
 
     case "retryStarted":
       return {

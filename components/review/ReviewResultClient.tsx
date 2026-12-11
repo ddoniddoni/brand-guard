@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Image as ImageIcon } from "lucide-react";
+import { FilePenLine, FileText, Image as ImageIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { FindingRail } from "@/components/review/result/FindingRail";
@@ -8,22 +8,26 @@ import { OcrImageView } from "@/components/review/result/OcrImageView";
 import { ReportPanel } from "@/components/review/result/ReportPanel";
 import { ReviewEventTimeline } from "@/components/review/result/ReviewEventTimeline";
 import { ReviewResultHeader } from "@/components/review/result/ReviewResultHeader";
+import { RevisionView } from "@/components/review/result/RevisionView";
 import {
   MissingReviewState,
   ReviewResultLoading,
   ReviewStatusPanel,
 } from "@/components/review/result/ReviewResultStates";
 import { TextDocument } from "@/components/review/result/TextDocument";
+import { getStoredPolicyTerms } from "@/features/policy/local-policy-store";
 import type { PolicyFinding, Severity } from "@/features/policy/types";
+import { correctOcrRegion } from "@/features/review/analysis";
 import {
+  applyFindingDecision,
   countDecisions,
   findingDecisionOptions,
 } from "@/features/review/decisions";
 import {
   getStoredReviewWorkspace,
   retryReviewWorkspace,
-  saveFindingDecision,
   saveReviewReport,
+  updateStoredWorkspace,
 } from "@/features/review/local-review-store";
 import { downloadReviewReport } from "@/features/review/report-export";
 import {
@@ -32,8 +36,17 @@ import {
   reviewResultReducer,
 } from "@/features/review/result-state";
 import { sortFindingsByPosition } from "@/features/review/result-view";
+import {
+  applyReplacement,
+  buildRevision,
+  canApplyReplacement,
+  recheckRevision,
+} from "@/features/review/revision";
 import { getLatestReviewFailure } from "@/features/review/state-machine";
-import type { FindingDecisionValue } from "@/features/review/types";
+import type {
+  FindingDecisionValue,
+  ReviewWorkspace,
+} from "@/features/review/types";
 import { cx } from "@/lib/utils";
 
 const workspaceStyle = { "--review-header-h": "76px" } as CSSProperties;
@@ -192,49 +205,134 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
     [ocrResults, sortedFindings],
   );
 
-  const decide = useCallback(
-    (finding: PolicyFinding, decision: FindingDecisionValue | null) => {
-      if (!workspace) {
-        return;
+  const reviewJobId = workspace?.reviewJob.id;
+
+  /** Applies a pure update in memory and persists the same update. */
+  const updateWorkspace = useCallback(
+    (update: (current: ReviewWorkspace) => ReviewWorkspace) => {
+      if (!reviewJobId) {
+        return false;
       }
 
-      const wasUndecided = !workspace.decisions?.[finding.id];
-      dispatch({ decision, findingId: finding.id, type: "decide" });
+      dispatch({ type: "updateWorkspace", update });
 
       try {
-        saveFindingDecision(workspace.reviewJob.id, finding.id, decision);
+        updateStoredWorkspace(reviewJobId, update);
+        return true;
       } catch (error) {
         dispatch({
           message:
             error instanceof Error
               ? error.message
-              : "판정 결과를 저장하지 못했습니다.",
+              : "변경 내용을 저장하지 못했습니다.",
           type: "storageFailed",
         });
-        return;
+        return false;
       }
+    },
+    [reviewJobId],
+  );
+
+  const decide = useCallback(
+    (finding: PolicyFinding, decision: FindingDecisionValue | null) => {
+      const wasUndecided = !decisions?.[finding.id];
+      const saved = updateWorkspace((current) => ({
+        ...current,
+        decisions: applyFindingDecision(current.decisions, finding.id, decision),
+      }));
 
       // Move on to the next undecided candidate, like working through a queue.
-      if (decision && wasUndecided) {
+      if (saved && decision && wasUndecided) {
         const currentIndex = visibleFindings.findIndex(
           (item) => item.id === finding.id,
         );
         const next = [
           ...visibleFindings.slice(currentIndex + 1),
           ...visibleFindings.slice(0, currentIndex),
-        ].find(
-          (item) => item.id !== finding.id && !workspace.decisions?.[item.id],
-        );
+        ].find((item) => item.id !== finding.id && !decisions?.[item.id]);
 
         if (next) {
           dispatch({ finding: next, type: "selectFinding" });
         }
       }
     },
-    [visibleFindings, workspace],
+    [decisions, updateWorkspace, visibleFindings],
+  );
+
+  const applyFindingReplacement = useCallback(
+    (finding: PolicyFinding, text: string | null) => {
+      updateWorkspace((current) => {
+        const revised = applyReplacement(current, finding.id, text);
+
+        // Applying a fix implies the candidate needed revision.
+        return text !== null && !current.decisions?.[finding.id]
+          ? {
+              ...revised,
+              decisions: applyFindingDecision(
+                current.decisions,
+                finding.id,
+                "needs_revision",
+              ),
+            }
+          : revised;
+      });
+    },
+    [updateWorkspace],
+  );
+
+  const recheck = useCallback(() => {
+    const policyTerms = getStoredPolicyTerms();
+    updateWorkspace((current) => recheckRevision(current, policyTerms));
+  }, [updateWorkspace]);
+
+  const correctRegion = useCallback(
+    (imageId: string, regionId: string, text: string) => {
+      const policyTerms = getStoredPolicyTerms();
+      updateWorkspace((current) =>
+        correctOcrRegion({
+          imageId,
+          policyTerms,
+          regionId,
+          text,
+          workspace: current,
+        }),
+      );
+    },
+    [updateWorkspace],
+  );
+
+  const revision = useMemo(
+    () => (workspace ? buildRevision(workspace) : null),
+    [workspace],
+  );
+  const applicableFindingIds = useMemo(
+    () =>
+      new Set(
+        workspace
+          ? workspace.findings
+              .filter((finding) => canApplyReplacement(finding, workspace))
+              .map((finding) => finding.id)
+          : [],
+      ),
+    // Applicability depends only on findings, segments and the original text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [workspace?.findings, workspace?.segments, workspace?.reviewJob.originalText],
   );
 
   useReviewKeyboard({
+    onApplySuggestion: () => {
+      const finding = visibleFindings.find(
+        (item) => item.id === selectedFindingId,
+      );
+
+      if (
+        finding?.replacementSuggestion &&
+        applicableFindingIds.has(finding.id) &&
+        !workspace?.revision?.replacements[finding.id]
+      ) {
+        applyFindingReplacement(finding, finding.replacementSuggestion);
+      }
+    },
     onDecide: (decision) => {
       const finding = visibleFindings.find(
         (item) => item.id === selectedFindingId,
@@ -366,9 +464,11 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
           <div className="order-2 min-w-0 lg:order-1">
             <EvidenceTabs
               activePane={activePane}
+              hasOriginalText={Boolean(workspace.reviewJob.originalText)}
               imageCount={workspace.ocrResults.length}
               ocrFindingCount={ocrFindings.length}
               onChange={(pane) => dispatch({ pane, type: "setPane" })}
+              revisionCount={revision?.appliedCount ?? 0}
               textFindingCount={pastedFindings.length}
             />
             <div
@@ -384,10 +484,21 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
                   segments={pastedSegments}
                   selectedFindingId={selectedFindingId}
                 />
+              ) : activePane === "revision" && revision ? (
+                <RevisionView
+                  appliedCount={revision.appliedCount}
+                  lines={revision.lines}
+                  onRecheck={recheck}
+                  onSelectFinding={selectFindingById}
+                  recheck={workspace.revision?.recheck}
+                  revisedText={revision.text}
+                  selectedFindingId={selectedFindingId}
+                />
               ) : (
                 <OcrImageView
                   findings={ocrFindings}
                   ocrResults={workspace.ocrResults}
+                  onCorrectRegion={correctRegion}
                   onSelectImage={selectImage}
                   onSelectRegion={selectRegion}
                   selectedImageId={selectedImageId}
@@ -403,10 +514,12 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
             className="order-1 flex min-w-0 flex-col border-b border-[var(--color-hairline)] bg-[var(--color-canvas)] lg:sticky lg:top-[var(--review-header-h)] lg:order-2 lg:h-[calc(100dvh-var(--review-header-h))] lg:border-b-0 lg:border-l"
           >
             <FindingRail
+              applicableFindingIds={applicableFindingIds}
               decisionCounts={decisionCounts}
               decisions={decisions}
               findings={visibleFindings}
               ocrResults={workspace.ocrResults}
+              onApplyReplacement={applyFindingReplacement}
               onDecide={decide}
               onSelect={selectFinding}
               onSeverityFilterChange={(value) =>
@@ -418,6 +531,7 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
               onToggleUndecidedOnly={() =>
                 dispatch({ type: "toggleUndecidedOnly" })
               }
+              replacements={workspace.revision?.replacements}
               selectedFindingId={selectedFindingId}
               severityCounts={severityCounts}
               severityFilter={severityFilter}
@@ -449,15 +563,19 @@ export function ReviewResultClient({ reviewId }: { reviewId: string }) {
 
 function EvidenceTabs({
   activePane,
+  hasOriginalText,
   imageCount,
   ocrFindingCount,
   onChange,
+  revisionCount,
   textFindingCount,
 }: {
   activePane: EvidencePane;
+  hasOriginalText: boolean;
   imageCount: number;
   ocrFindingCount: number;
   onChange: (pane: EvidencePane) => void;
+  revisionCount: number;
   textFindingCount: number;
 }) {
   const tabs = [
@@ -473,6 +591,16 @@ function EvidenceTabs({
       id: "image_ocr" as const,
       label: imageCount > 0 ? `이미지 OCR ${imageCount}장` : "이미지 OCR",
     },
+    ...(hasOriginalText
+      ? [
+          {
+            count: revisionCount,
+            icon: FilePenLine,
+            id: "revision" as const,
+            label: "수정본",
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -521,16 +649,18 @@ function EvidenceTabs({
 }
 
 function useReviewKeyboard({
+  onApplySuggestion,
   onDecide,
   onMove,
 }: {
+  onApplySuggestion: () => void;
   onDecide: (decision: FindingDecisionValue) => void;
   onMove: (direction: 1 | -1) => void;
 }) {
-  const handlers = useRef({ onDecide, onMove });
+  const handlers = useRef({ onApplySuggestion, onDecide, onMove });
 
   useEffect(() => {
-    handlers.current = { onDecide, onMove };
+    handlers.current = { onApplySuggestion, onDecide, onMove };
   });
 
   useEffect(() => {
@@ -548,6 +678,12 @@ function useReviewKeyboard({
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         handlers.current.onMove(event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+
+      if (event.key === "a" || event.key === "A") {
+        event.preventDefault();
+        handlers.current.onApplySuggestion();
         return;
       }
 
